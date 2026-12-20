@@ -4,8 +4,11 @@ require('dotenv').config({ quiet: true });
 // Tests don't need your real secret
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-secret';
 process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
-// Most tests register users, so sign-up is open. The sign-up tests change this value themselves.
+// Most tests register users, and they make many requests, so sign-up is open and the limits
+// are high. The tests for those two features change these values themselves.
 process.env.ALLOW_SIGNUP = 'true';
+process.env.AUTH_RATE_LIMIT_MAX = '100000';
+process.env.API_RATE_LIMIT_MAX = '100000';
 
 const mongoose = require('mongoose');
 const User = require('../src/models/User');

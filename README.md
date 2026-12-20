@@ -113,6 +113,11 @@ Fill in `server/.env`:
 | `JWT_EXPIRES_IN` | How long a login lasts, for example `1d`. |
 | `MONGO_URI_TEST` | Test database. The name must end in `_test`. |
 | `ALLOW_SIGNUP` | `true` lets anyone create an account. Anything else, or leaving it out, closes sign-up. |
+| `AUTH_RATE_LIMIT_MAX` | Wrong passwords (and sign-up attempts) allowed per address in 15 minutes. Default 10. |
+| `API_RATE_LIMIT_MAX` | Requests allowed per address in 15 minutes. Default 1000. |
+| `TRUST_PROXY` | How many proxies sit in front of the server. Set it when you deploy behind one, or everyone shares one address and is limited together. Default 0. |
+
+The limits send `429` with a `RateLimit` header. They are kept in memory, so a restart resets them.
 
 This command makes a random secret:
 
@@ -203,7 +208,7 @@ Each task has a plan note in `.code0/tasks/`.
 
 - **What I asked:** Tests that use their own database so they can't touch real data, wiped between tests. They should cover auth, validation, permissions, status moves, supersede, search and paging.
 - **What Code0 did:** Set up Jest and Supertest and wrote the test files. The setup refuses to run unless the database name ends in `_test` (plan `6b27d5e21b66acaa64cf6fcb`).
-- **What I checked or changed:** There were about 100 tests at first and there are 140 now, after the later features. All of them pass.
+- **What I checked or changed:** There were about 100 tests at first and there are 143 now, after the later features. All of them pass.
 
 ### Task 4: The React client
 
@@ -225,4 +230,5 @@ Each task has a plan note in `.code0/tasks/`.
 - The list has no sort or tag filter in the screen. The API still supports `sort` and `tag`.
 - The Timeline graph shows the newest 100 decisions.
 - New accounts come from turning `ALLOW_SIGNUP` on for a while. There is no screen for an admin to add people.
+- Rate limits are in memory and per server, so they reset on restart and are not shared between several servers.
 - Phone layouts were checked in an emulator, not on real iOS or Android devices.

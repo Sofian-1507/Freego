@@ -4,9 +4,15 @@ const morgan = require('morgan');
 const authRoutes = require('./routes/authRoutes');
 const decisionRoutes = require('./routes/decisionRoutes');
 const notFound = require('./middleware/notFound');
+const { apiLimiter } = require('./middleware/rateLimit');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
+
+// Behind a proxy or load balancer every request seems to come from the proxy, so the rate
+// limits would block everyone at once. TRUST_PROXY is how many proxies sit in front of the app.
+const proxies = Number(process.env.TRUST_PROXY);
+if (proxies > 0) app.set('trust proxy', proxies);
 
 // Middleware: runs on every request, in this order
 app.use(cors()); // lets the React app (a different port) call this API
@@ -19,6 +25,7 @@ app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'OK' });
 });
 
+app.use('/api', apiLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/decisions', decisionRoutes);
 
