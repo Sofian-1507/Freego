@@ -7,6 +7,9 @@ import useMediaQuery from '../hooks/useMediaQuery';
 import { formatDate, formatMonth } from '../utils/format';
 import { STATUS } from '../utils/timelineOption';
 
+// The graph draws at most this many decisions, newest first
+const MAX_DECISIONS = 100;
+
 // Loaded only when needed, so other pages (and phones) don't download ECharts
 const TimelineChart = lazy(() => import('../components/TimelineChart'));
 
@@ -19,9 +22,12 @@ const groupByMonth = (decisions) =>
   }, {});
 
 export default function Timeline() {
-  const { decisions, ids, error } = useAllDecisions(); // newest first; ids = ADR numbers
+  const { decisions, total, ids, error } = useAllDecisions(undefined, MAX_DECISIONS); // newest first
   const [filter, setFilter] = useState(''); // '' means every status
-  const [activeId, setActiveId] = useState(null); // hovered or focused decision
+  // Kept apart, so moving the mouse away doesn't clear the keyboard-focused decision
+  const [hoverId, setHoverId] = useState(null);
+  const [focusId, setFocusId] = useState(null);
+  const activeId = hoverId ?? focusId; // the one highlighted in the chart
   const wide = useMediaQuery('(min-width: 768px)');
   const navigate = useNavigate();
   const open = useCallback((id) => navigate(`/decisions/${id}`), [navigate]);
@@ -48,6 +54,12 @@ export default function Timeline() {
   return (
     <>
       <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface">Timeline</h1>
+
+      {total > decisions.length && (
+        <p className="font-mono text-mono-sm text-light-on-surface-variant bg-light-surface-container-low rounded px-gutter-md py-gutter-sm">
+          Showing the newest {decisions.length} of {total} decisions. Older ones are in the Decisions list.
+        </p>
+      )}
 
       {decisions.length === 0 ? (
         <State>No decisions recorded yet.</State>
@@ -86,7 +98,7 @@ export default function Timeline() {
           {wide && visible.length > 0 && (
             <div className="bg-light-surface rounded">
               <Suspense fallback={<State>Loading chart…</State>}>
-                <TimelineChart decisions={visible} ids={ids} activeId={activeId} onActive={setActiveId} onOpen={open} />
+                <TimelineChart decisions={visible} ids={ids} activeId={activeId} onActive={setHoverId} onOpen={open} />
               </Suspense>
             </div>
           )}
@@ -100,10 +112,10 @@ export default function Timeline() {
                     {/* Focusing or hovering a link highlights the node in the chart */}
                     <Link
                       to={`/decisions/${d._id}`}
-                      onFocus={() => setActiveId(d._id)}
-                      onBlur={() => setActiveId(null)}
-                      onMouseEnter={() => setActiveId(d._id)}
-                      onMouseLeave={() => setActiveId(null)}
+                      onFocus={() => setFocusId(d._id)}
+                      onBlur={() => setFocusId(null)}
+                      onMouseEnter={() => setHoverId(d._id)}
+                      onMouseLeave={() => setHoverId(null)}
                       className="flex flex-wrap items-center gap-gutter-sm p-gutter-md text-light-on-surface hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent rounded"
                     >
                       <StatusShape status={d.status} />

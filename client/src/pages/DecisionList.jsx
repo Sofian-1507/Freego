@@ -1,11 +1,13 @@
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import StatusBadge from '../components/StatusBadge';
 import { BTN_ICON_DELETE, BTN_ICON_EDIT, Icon, State } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import useAllDecisions from '../hooks/useAllDecisions';
+import useDebounce from '../hooks/useDebounce';
 import { getErrorMessage } from '../services/api';
-import { changeStatus, deleteDecision } from '../services/decisions';
+import { changeStatus, deleteDecision, getStats, listDecisions } from '../services/decisions';
+import { adr } from '../utils/adr';
 import { formatDate } from '../utils/format';
 import { canAccept, canDelete, canModify } from '../utils/permissions';
 
@@ -20,18 +22,60 @@ const FILTERS = [
 export default function DecisionList() {
   const { user } = useAuth();
   const showToast = useToast();
-  // The filters live in the address bar (?q=...&status=...)
+  // The filters and the page live in the address bar (?q=...&status=...&page=2)
   const [params, setParams] = useSearchParams();
   const search = params.get('q') || '';
   const status = params.get('status') || 'all';
-  const { decisions, error, reload, ids } = useAllDecisions();
+  const page = Number(params.get('page')) || 1;
+  const [text, setText] = useState(search); // what is in the box right now
+  const typed = useDebounce(text);
+  const [result, setResult] = useState(null); // { data, total, totalPages, ... } from the server
+  const [stats, setStats] = useState(null);
+  const [error, setError] = useState('');
+  const [reloadCount, setReloadCount] = useState(0);
+  const reload = () => setReloadCount((c) => c + 1);
 
-  const setParam = (key, value) => {
+  // Changes some parameters. An empty value removes one. Any filter change goes back to page 1.
+  const setParam = (changes, options = { replace: true }) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
+    if (!('page' in changes)) next.delete('page');
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setParams(next, options);
   };
+
+  // Typing settles after a pause, then goes into the address
+  useEffect(() => {
+    if (typed === text && typed !== search) setParam({ q: typed });
+  }, [typed]);
+  // Back and Forward change the address, so the box follows it
+  useEffect(() => setText(search), [search]);
+
+  // The server does the searching and the paging. The query string is the dependency.
+  const query = params.toString();
+  useEffect(() => {
+    let ignore = false;
+    setError('');
+    Promise.all([listDecisions({ q: search, status: status === 'all' ? '' : status, page, limit: 10 }), getStats()])
+      .then(([list, counts]) => {
+        if (ignore) return;
+        setResult(list);
+        setStats(counts);
+      })
+      .catch((err) => !ignore && setError(getErrorMessage(err)));
+    return () => {
+      ignore = true;
+    };
+  }, [query, reloadCount]);
+
+  // Deleting the last item on the last page would leave an empty page: step back
+  useEffect(() => {
+    if (result && result.totalPages > 0 && result.page > result.totalPages) {
+      setParam({ page: String(result.totalPages) });
+    }
+  }, [result]);
 
   const run = async (action, message) => {
     try {
@@ -53,15 +97,7 @@ export default function DecisionList() {
     }
   };
 
-  // As in the template: search matches ID, title, author and tags
-  const query = search.trim().toLowerCase();
-  const filtered = (decisions ?? []).filter((d) => {
-    const matchesStatus = status === 'all' || d.status === status;
-    const matchesQuery =
-      !query ||
-      [ids.get(d._id), d.title, d.author?.name ?? '', ...d.tags].some((v) => v.toLowerCase().includes(query));
-    return matchesStatus && matchesQuery;
-  });
+  const decisions = result?.data;
 
   return (
     <>
@@ -84,7 +120,7 @@ export default function DecisionList() {
             <span className="sr-only font-label text-label-sm">Search decisions</span>
             <div className="relative flex items-center">
               <Icon name="search" className="text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none" />
-              <input type="search" value={search} onChange={(e) => setParam('q', e.target.value)} placeholder="Search title, tag, author..." className="w-full pl-10 pr-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border-0 rounded font-body text-body-md focus:ring-2 focus:ring-accent transition-colors duration-state-change" />
+              <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title, tag, author..." className="w-full pl-10 pr-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border-0 rounded font-body text-body-md focus:ring-2 focus:ring-accent transition-colors duration-state-change" />
             </div>
           </label>
         </div>
@@ -95,7 +131,7 @@ export default function DecisionList() {
               key={value}
               type="button"
               aria-pressed={status === value}
-              onClick={() => setParam('status', value === 'all' ? '' : value)}
+              onClick={() => setParam({ status: value === 'all' ? '' : value })}
               className={`inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded ${
                 status === value
                   ? 'bg-light-inverse-surface text-light-inverse-on-surface'
@@ -117,11 +153,11 @@ export default function DecisionList() {
       )}
       {!error && !decisions && <State>Loading decisions…</State>}
 
-      {!error && decisions && (
+      {!error && decisions && stats && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-gutter-md">
             <span className="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-              {filtered.length} / {decisions.length}
+              {result.total} / {stats.total}
             </span>
             {user.role === 'admin' && (
               <div className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs bg-accent-container text-on-accent-container rounded-sm">
@@ -132,11 +168,11 @@ export default function DecisionList() {
           </div>
 
           <section aria-label="Decision records" className="flex flex-col gap-gutter-md">
-            {filtered.map((d) => (
+            {decisions.map((d) => (
               <article key={d._id} className="p-gutter-lg bg-light-surface-container-low hover:bg-light-surface-container rounded transition-colors duration-state-change grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start">
                 <div className="lg:col-span-8 flex flex-col gap-gutter-sm">
                   <div className="flex flex-wrap items-center gap-gutter-sm">
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{ids.get(d._id)}</span>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{adr(d.adrNumber)}</span>
                     <StatusBadge status={d.status} />
                     <span className="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
                       <Icon name="calendar_today" className="text-[14px]" />
@@ -192,7 +228,7 @@ export default function DecisionList() {
             ))}
           </section>
 
-          {filtered.length === 0 && (
+          {decisions.length === 0 && (
             <div className="p-section bg-light-surface-container-low rounded flex flex-col items-center text-center gap-gutter-md">
               <Icon name="manage_search" className="text-[32px] text-light-on-surface-variant" />
               <div className="flex flex-col gap-gutter-xs">
@@ -200,6 +236,22 @@ export default function DecisionList() {
                 <p className="font-body text-body-md text-light-on-surface-variant">Try clearing your search query or switching the status filter.</p>
               </div>
             </div>
+          )}
+
+          {result.totalPages > 1 && (
+            <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-gutter-md">
+              <button type="button" disabled={result.page <= 1} onClick={() => setParam({ page: String(result.page - 1) }, { replace: false })} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-light-surface-container-highest text-light-on-surface rounded font-label text-label-lg hover:bg-light-surface-dim transition-colors duration-state-change disabled:opacity-50">
+                <Icon name="arrow_back" className="text-[18px]" />
+                <span>Previous</span>
+              </button>
+              <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                {result.page} / {result.totalPages}
+              </span>
+              <button type="button" disabled={result.page >= result.totalPages} onClick={() => setParam({ page: String(result.page + 1) }, { replace: false })} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-light-surface-container-highest text-light-on-surface rounded font-label text-label-lg hover:bg-light-surface-dim transition-colors duration-state-change disabled:opacity-50">
+                <span>Next</span>
+                <Icon name="arrow_forward" className="text-[18px]" />
+              </button>
+            </nav>
           )}
         </>
       )}

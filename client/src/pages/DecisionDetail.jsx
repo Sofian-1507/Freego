@@ -5,9 +5,9 @@ import SupersedePanel from '../components/SupersedePanel';
 import { BTN_ICON_DELETE, FEEDBACK, Icon, State } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import useAllDecisions from '../hooks/useAllDecisions';
 import { getErrorMessage } from '../services/api';
 import { changeStatus, deleteDecision, getDecision, supersedeDecision } from '../services/decisions';
+import { adr } from '../utils/adr';
 import { formatDate } from '../utils/format';
 import { canAccept, canDelete, canModify, canReject, canSupersede } from '../utils/permissions';
 
@@ -67,7 +67,6 @@ export default function DecisionDetail() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const showToast = useToast();
-  const { decisions, ids, reload } = useAllDecisions(id);
 
   const [decision, setDecision] = useState(null);
   const [error, setError] = useState('');
@@ -89,6 +88,13 @@ export default function DecisionDetail() {
     };
   }, [id, reloadCount]);
 
+  // Tell the footer which decision this is
+  useEffect(() => {
+    if (decision?._id === id && decision.adrNumber) {
+      window.dispatchEvent(new CustomEvent('decision:number', { detail: adr(decision.adrNumber) }));
+    }
+  }, [decision, id]);
+
   // Reset when following a link to another decision
   useEffect(() => {
     setSuperseding(false);
@@ -105,7 +111,6 @@ export default function DecisionDetail() {
       setFeedback(`Status updated to ${status.toUpperCase()}`);
       setSuperseding(false);
       setReloadCount((count) => count + 1);
-      reload();
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
     }
@@ -130,8 +135,10 @@ export default function DecisionDetail() {
     }
   };
 
-  const linkedIds = new Set([decision.supersedes, decision.supersededBy, ...decision.related].filter(Boolean));
-  const links = (decisions ?? []).filter((d) => linkedIds.has(d._id));
+  // The server sends linked decisions with their title, status and number
+  const links = [decision.supersedes, decision.supersededBy, ...decision.related].filter(
+    (link, i, all) => link && all.findIndex((other) => other?._id === link._id) === i
+  );
   const isAdmin = user.role === 'admin';
 
   const editLink = canModify(decision, user) && (
@@ -153,7 +160,7 @@ export default function DecisionDetail() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
         <div className="lg:col-span-8 flex flex-col gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-sm">
-            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{ids.get(id)}</span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{adr(decision.adrNumber)}</span>
             <StatusBadge status={decision.status} />
           </div>
           <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance break-words">{decision.title}</h1>
@@ -171,8 +178,7 @@ export default function DecisionDetail() {
           <dl className="grid grid-cols-2 gap-gutter-md">
             {[
               ['person', 'Author', decision.author?.name ?? 'Unknown'],
-              // The API does not record who reviewed a decision
-              ['verified_user', 'Reviewer', '—'],
+              ['verified_user', 'Reviewer', decision.reviewer?.name ?? '—'],
               ['calendar_today', 'Created', formatDate(decision.createdAt), true],
               ['update', 'Updated', formatDate(decision.updatedAt), true],
             ].map(([icon, label, value, mono]) => (
@@ -297,11 +303,11 @@ export default function DecisionDetail() {
             Linked
           </h2>
           <div className="flex flex-col gap-gutter-md">
-            {decisions && links.length === 0 && <p className="font-body text-body-md text-light-on-surface-variant">No linked decisions.</p>}
+            {links.length === 0 && <p className="font-body text-body-md text-light-on-surface-variant">No linked decisions.</p>}
             {links.map((link) => (
               <Link key={link._id} to={`/decisions/${link._id}`} className="p-gutter-lg bg-light-surface-container-low hover:bg-light-surface-container rounded transition-colors duration-state-change flex flex-col gap-gutter-sm">
                 <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant">{ids.get(link._id)}</span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant">{adr(link.adrNumber)}</span>
                   <span className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs ${LINK_BADGE[link.status][0]} rounded-sm font-mono text-mono-sm uppercase`}>
                     <Icon name={LINK_BADGE[link.status][1]} className="text-[12px]" />
                     {link.status}

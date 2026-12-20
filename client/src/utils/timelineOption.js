@@ -112,8 +112,8 @@ export const buildTimelineOption = ({ decisions, ids, width, activeId }) => {
 
   const decisionNodes = nodes.map(({ decision: d, y }) => {
     const status = STATUS[d.status];
-    // "|" would let a title be read as ECharts rich-text markup
-    const title = d.title.replaceAll('|', '∣');
+    // "|" and "}" are part of ECharts rich-text markup, so swap them for lookalikes
+    const title = d.title.replaceAll('|', '∣').replaceAll('}', '｝');
     return {
       name: d._id,
       isDecision: true,
@@ -127,17 +127,13 @@ export const buildTimelineOption = ({ decisions, ids, width, activeId }) => {
       label: {
         show: true,
         position: 'right',
+        // Cuts long titles with "…". ECharts only reads these two here, not inside `rich`.
+        width: Math.max(80, width - NODE_X - 32),
+        overflow: 'truncate',
         formatter: () => `{meta|${ids.get(d._id)}  ${formatDate(d.createdAt)}}\n{title|${title}}`,
         rich: {
           meta: { fontFamily: 'Reddit Mono', fontSize: 12, lineHeight: 16, color: MUTED },
-          title: {
-            fontFamily: 'Commissioner',
-            fontSize: 14,
-            lineHeight: 20,
-            color: TEXT,
-            width: Math.max(80, width - NODE_X - 32),
-            overflow: 'truncate',
-          },
+          title: { fontFamily: 'Commissioner', fontSize: 14, lineHeight: 20, color: TEXT },
         },
       },
     };

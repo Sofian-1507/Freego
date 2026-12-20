@@ -1,9 +1,7 @@
-// The design shows IDs like ADR-042. The API has no such field, so number by creation order.
+// "ADR-042". The number is stored by the server (adrNumber) and never reused.
 export const adr = (number) => `ADR-${String(number).padStart(3, '0')}`;
 
-export const numberDecisions = (all) => {
-  const oldestFirst = [...all].sort(
-    (a, b) => a.createdAt.localeCompare(b.createdAt) || a._id.localeCompare(b._id)
-  );
-  return new Map(oldestFirst.map((d, i) => [d._id, adr(i + 1)]));
-};
+// { _id -> "ADR-042" } for a list of decisions
+export const numberDecisions = (all) =>
+  new Map(all.filter((d) => d.adrNumber).map((d) => [d._id, adr(d.adrNumber)]));
+

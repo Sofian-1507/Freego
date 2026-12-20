@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useMatch } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import useAllDecisions from '../hooks/useAllDecisions';
+import { getStats } from '../services/decisions';
 import { adr } from '../utils/adr';
 
 const TEXT = 'font-mono text-mono-sm text-light-on-surface-variant';
@@ -9,20 +9,36 @@ const TEXT = 'font-mono text-mono-sm text-light-on-surface-variant';
 function Summary() {
   const { pathname } = useLocation();
   const detail = useMatch('/decisions/:id');
-  const { decisions, ids } = useAllDecisions(pathname);
-  // The list page can delete without changing the address, so it announces changes
-  const [deleted, setDeleted] = useState(0);
-  useEffect(() => {
-    const onDelete = () => setDeleted((n) => n + 1);
-    window.addEventListener('decisions:deleted', onDelete);
-    return () => window.removeEventListener('decisions:deleted', onDelete);
-  }, []);
-  useEffect(() => setDeleted(0), [decisions]);
+  const [stats, setStats] = useState(null);
+  const [number, setNumber] = useState(null); // ADR number of the decision being viewed
 
-  if (!decisions) return null;
-  let text = `${decisions.length - deleted} RECORDED DECISIONS`;
-  if (pathname === '/decisions/new') text = `DRAFT · ${adr(decisions.length + 1)}`;
-  else if (detail) text = ids.get(detail.params.id) ?? '';
+  // Fetch again on every page change, and when the list page deletes something
+  useEffect(() => {
+    let ignore = false;
+    const load = () =>
+      getStats()
+        .then((s) => !ignore && setStats(s))
+        .catch(() => {}); // the footer is not worth an error message
+    load();
+    window.addEventListener('decisions:deleted', load);
+    return () => {
+      ignore = true;
+      window.removeEventListener('decisions:deleted', load);
+    };
+  }, [pathname]);
+
+  // The detail page announces the number of the decision it shows
+  useEffect(() => {
+    const onNumber = (e) => setNumber(e.detail);
+    window.addEventListener('decision:number', onNumber);
+    return () => window.removeEventListener('decision:number', onNumber);
+  }, []);
+  useEffect(() => setNumber(null), [pathname]);
+
+  if (!stats) return null;
+  let text = `${stats.total} RECORDED DECISIONS`;
+  if (pathname === '/decisions/new') text = `DRAFT · ${adr(stats.nextAdrNumber)}`;
+  else if (detail) text = number ?? '';
   return <span className={`${TEXT} tabular-nums`}>{text}</span>;
 }
 

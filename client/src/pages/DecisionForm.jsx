@@ -4,9 +4,11 @@ import OptionRows, { newOption } from '../components/OptionRows';
 import { BTN_PRIMARY, ERROR_TEXT, FEEDBACK, FIELD_LABEL, Icon, INPUT, PANEL, State } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import useAllDecisions from '../hooks/useAllDecisions';
+import useDebounce from '../hooks/useDebounce';
 import { getErrorMessage, getFieldErrors } from '../services/api';
-import { changeStatus, createDecision, getDecision, relateDecision, updateDecision } from '../services/decisions';
+import {
+  changeStatus, createDecision, getDecision, getStats, listDecisions, relateDecision, unrelateDecision, updateDecision,
+} from '../services/decisions';
 import { adr } from '../utils/adr';
 import { canModify } from '../utils/permissions';
 
@@ -60,14 +62,39 @@ export default function DecisionForm() {
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('proposed');
-  const [picked, setPicked] = useState([]); // ids of decisions to link
-  const { decisions, ids } = useAllDecisions(id);
+  const [picked, setPicked] = useState([]); // ids of the decisions this one is linked to
+  const [known, setKnown] = useState({}); // id -> { title, adrNumber }, for everything shown
+  const [found, setFound] = useState([]); // search results for the Links box
+  const [linkSearch, setLinkSearch] = useState('');
+  const typedLink = useDebounce(linkSearch);
+  const [nextNumber, setNextNumber] = useState(null);
+
+  // The Links box asks the server for a few decisions instead of loading them all
+  useEffect(() => {
+    let ignore = false;
+    listDecisions({ q: typedLink, limit: 8 })
+      .then(({ data }) => {
+        if (ignore) return;
+        setFound(data);
+        setKnown((k) => ({ ...k, ...Object.fromEntries(data.map((d) => [d._id, d])) }));
+      })
+      .catch(() => {}); // the rest of the form still works without suggestions
+    return () => {
+      ignore = true;
+    };
+  }, [typedLink]);
+
+  useEffect(() => {
+    if (!id) getStats().then((s) => setNextNumber(s.nextAdrNumber)).catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
     getDecision(id)
       .then((d) => {
         setOriginal(d);
+        setPicked(d.related.map((link) => link._id));
+        setKnown((k) => ({ ...k, ...Object.fromEntries(d.related.map((link) => [link._id, link])) }));
         setForm({
           title: d.title,
           context: d.context,
@@ -109,7 +136,10 @@ export default function DecisionForm() {
       // so report it and still leave the form, or a second Submit would create a duplicate.
       try {
         if (!id && status === 'accepted') await changeStatus(saved._id, 'accepted');
-        for (const other of picked) await relateDecision(saved._id, other);
+        // Add the new links and remove the ones that were unticked
+        const before = (original?.related ?? []).map((link) => link._id);
+        for (const other of picked.filter((x) => !before.includes(x))) await relateDecision(saved._id, other);
+        for (const other of before.filter((x) => !picked.includes(x))) await unrelateDecision(saved._id, other);
         showToast(id ? 'Decision updated' : 'Decision recorded');
       } catch (error) {
         showToast(`Saved, but: ${getErrorMessage(error)}`, 'error');
@@ -125,9 +155,12 @@ export default function DecisionForm() {
   const cancelTo = id ? `/decisions/${id}` : '/';
 
   const isAdmin = user.role === 'admin';
-  const others = (decisions ?? []).filter((d) => d._id !== id);
-  const linked = original?.related ?? [];
-  const number = id ? ids.get(id) : decisions && adr(decisions.length + 1);
+  // Ticked decisions first, then search results that aren't ticked yet
+  const options = [
+    ...picked.map((pid) => ({ _id: pid, ...known[pid] })),
+    ...found.filter((d) => d._id !== id && !picked.includes(d._id)),
+  ];
+  const number = id ? adr(original.adrNumber) : nextNumber && adr(nextNumber);
   const fieldError = (name) =>
     errors[name] && <span className={ERROR_TEXT} role="alert">{errors[name]}</span>;
   const label = (icon, text) => (
@@ -214,18 +247,17 @@ export default function DecisionForm() {
 
             <div className="flex flex-col gap-gutter-sm">
               {label('link', 'Links')}
-              {others.length === 0 && <span className="font-mono text-mono-sm text-light-on-surface-variant">No other decisions yet.</span>}
-              {others.map((d) => (
+              <input type="search" value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} placeholder="Search decisions to link..." aria-label="Search decisions to link" className={INPUT} />
+              {options.length === 0 && <span className="font-mono text-mono-sm text-light-on-surface-variant">No decisions found.</span>}
+              {options.map((d) => (
                 <label key={d._id} className="flex items-center gap-gutter-sm p-gutter-sm bg-light-surface-container rounded cursor-pointer">
-                  {/* The API can add links but not remove them */}
                   <input
                     type="checkbox"
-                    disabled={linked.includes(d._id)}
-                    checked={linked.includes(d._id) || picked.includes(d._id)}
+                    checked={picked.includes(d._id)}
                     onChange={(e) => setPicked(e.target.checked ? [...picked, d._id] : picked.filter((x) => x !== d._id))}
                     className="rounded-sm border-0 text-accent focus:ring-accent"
                   />
-                  <span className="font-mono text-mono-sm text-light-on-surface">{ids.get(d._id)} · {d.title}</span>
+                  <span className="font-mono text-mono-sm text-light-on-surface break-words min-w-0">{adr(d.adrNumber)} · {d.title}</span>
                 </label>
               ))}
             </div>

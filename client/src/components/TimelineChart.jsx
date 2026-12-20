@@ -15,7 +15,8 @@ export default function TimelineChart({ decisions, ids, activeId, onActive, onOp
 
   // Create the chart once, watch the width, and clean both up when leaving the page
   useEffect(() => {
-    const instance = echarts.init(box.current, null, { renderer: 'svg' });
+    // The div is still empty, so give a dummy size. The first draw sets the real one.
+    const instance = echarts.init(box.current, null, { renderer: 'svg', width: 1, height: 1 });
     chart.current = instance;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
     observer.observe(box.current);
