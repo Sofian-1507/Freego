@@ -3,6 +3,8 @@ import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import DecisionList from './pages/DecisionList';
+import DecisionDetail from './pages/DecisionDetail';
 
 export default function App() {
   return (
@@ -15,7 +17,8 @@ export default function App() {
 
           {/* Everything nested here needs a logged-in user */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<h1>Decisions</h1>} />
+            <Route path="/" element={<DecisionList />} />
+            <Route path="/decisions/:id" element={<DecisionDetail />} />
           </Route>
 
           <Route path="*" element={<p className="state">Page not found. <Link to="/">Go home</Link></p>} />
