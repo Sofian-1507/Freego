@@ -46,3 +46,63 @@ describe('PATCH /api/decisions/:id/status', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('approving your own decision', () => {
+  const accept = (decision, user) =>
+    request(app).patch(`/api/decisions/${decision._id}/status`).set(auth(user)).send({ status: 'accepted' });
+
+  test('is refused with 403 when another admin exists', async () => {
+    const admin = await createUser('admin', 'admin');
+    await createUser('second', 'admin');
+    const decision = await createDecision(admin);
+
+    const res = await accept(decision, admin);
+
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('You cannot accept your own decision. Ask another admin.');
+    expect((await Decision.findById(decision._id)).status).toBe('proposed');
+  });
+
+  test('lets the other admin accept it, and records them as the reviewer', async () => {
+    const admin = await createUser('admin', 'admin');
+    const second = await createUser('second', 'admin');
+    const decision = await createDecision(admin);
+
+    await accept(decision, second).expect(200);
+
+    const saved = await Decision.findById(decision._id);
+    expect(saved.status).toBe('accepted');
+    expect(String(saved.reviewer)).toBe(second.id);
+  });
+
+  test('is allowed for the only admin, or a team could never accept anything', async () => {
+    const admin = await createUser('admin', 'admin');
+    const decision = await createDecision(admin);
+
+    await accept(decision, admin).expect(200);
+  });
+
+  test('does not stop an admin rejecting their own decision', async () => {
+    const admin = await createUser('admin', 'admin');
+    await createUser('second', 'admin');
+    const decision = await createDecision(admin);
+
+    await request(app)
+      .patch(`/api/decisions/${decision._id}/status`)
+      .set(auth(admin))
+      .send({ status: 'rejected' })
+      .expect(200);
+  });
+
+  test('still gives a member the admin-only message first', async () => {
+    const member = await createUser('member');
+    await createUser('admin', 'admin');
+    const decision = await createDecision(member);
+
+    const res = await accept(decision, member);
+
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('Only an admin can accept a decision');
+  });
+});
+

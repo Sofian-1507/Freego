@@ -1,4 +1,5 @@
 const Decision = require('../models/Decision');
+const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 
 const findDecision = async (id) => {
@@ -22,6 +23,16 @@ const deleteDecision = async (decision) => {
   // Remove it from every "related" list first
   await Decision.updateMany({ related: decision._id }, { $pull: { related: decision._id } });
   await decision.deleteOne();
+};
+
+// Nobody reviews their own work. An admin may not accept a decision they wrote while another
+// admin exists. A team with a single admin could otherwise never accept anything.
+const assertNotOwnApproval = async (decision, user) => {
+  if (!decision.author.equals(user._id)) return;
+  const otherAdmins = await User.countDocuments({ role: 'admin', _id: { $ne: user._id } });
+  if (otherAdmins > 0) {
+    throw new ApiError(403, 'You cannot accept your own decision. Ask another admin.');
+  }
 };
 
 // Throws if linking "oldDecision is replaced by newDecision" would close a loop.
@@ -96,4 +107,4 @@ const unrelateDecisions = async (decision, otherDecisionId) => {
   await Decision.updateOne({ _id: otherDecisionId }, { $pull: { related: decision._id } });
 };
 
-module.exports = { findDecision, deleteDecision, supersedeDecision, relateDecisions, unrelateDecisions };
+module.exports = { findDecision, assertNotOwnApproval, deleteDecision, supersedeDecision, relateDecisions, unrelateDecisions };

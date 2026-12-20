@@ -6,6 +6,7 @@ const { assertAuthorOrAdmin } = require('../utils/permissions');
 const { STATUSES, assertStatusChange } = require('../utils/statusRules');
 const {
   findDecision,
+  assertNotOwnApproval,
   deleteDecision,
   supersedeDecision,
   relateDecisions,
@@ -110,6 +111,7 @@ const listDecisions = async (req, res) => {
 const changeStatus = async (req, res) => {
   const decision = await findDecision(req.params.id);
   assertStatusChange(decision, req.body.status, req.user);
+  if (req.body.status === 'accepted') await assertNotOwnApproval(decision, req.user);
 
   decision.status = req.body.status;
   // Accepting or rejecting is a review. Superseding is not, so it keeps the earlier reviewer.
