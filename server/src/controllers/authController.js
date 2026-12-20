@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const generateToken = require('../utils/generateToken');
+const { isSignupOpen } = require('../middleware/signupGate');
 
 // Express 5 sends errors thrown in async functions to errorHandler, so no try/catch here.
 // The input was already checked by the rules in authValidators.js.
@@ -38,4 +39,9 @@ const getMe = async (req, res) => {
   res.json({ success: true, user: req.user });
 };
 
-module.exports = { register, login, getMe };
+// Public: lets the client hide the register form when sign-up is closed
+const getConfig = (req, res) => {
+  res.json({ success: true, data: { signupOpen: isSignupOpen() } });
+};
+
+module.exports = { register, login, getMe, getConfig };

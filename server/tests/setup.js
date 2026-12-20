@@ -4,6 +4,8 @@ require('dotenv').config({ quiet: true });
 // Tests don't need your real secret
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-secret';
 process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
+// Most tests register users, so sign-up is open. The sign-up tests change this value themselves.
+process.env.ALLOW_SIGNUP = 'true';
 
 const mongoose = require('mongoose');
 const User = require('../src/models/User');

@@ -5,11 +5,13 @@ import TestSignIn from '../components/TestSignIn';
 import { BTN_PRIMARY, INPUT, PANEL } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import useSignupOpen from '../hooks/useSignupOpen';
 import { getErrorMessage, getFieldErrors } from '../services/api';
 
 export default function Login() {
   const { user, login } = useAuth();
   const showToast = useToast();
+  const signupOpen = useSignupOpen();
   // The whole location, so filters such as ?tag=database are kept
   const from = useLocation().state?.from || '/';
 
@@ -58,7 +60,11 @@ export default function Login() {
         {busy ? 'Logging in…' : 'Log in'}
       </button>
       <p className="font-body text-body-md text-light-on-surface-variant">
-        No account? <Link className="text-accent" to="/register">Register</Link>
+        {signupOpen === false ? (
+          'Need an account? Ask an admin.'
+        ) : (
+          <>No account? <Link className="text-accent" to="/register">Register</Link></>
+        )}
       </p>
       <TestSignIn onError={(error) => setFormError(error && getErrorMessage(error))} />
     </form>

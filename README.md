@@ -4,7 +4,7 @@ DecisionLog is a web app where a team records its technical decisions. An exampl
 
 ## Features
 
-- Register and log in. There are two roles: member and admin.
+- Log in. There are two roles: member and admin. Sign-up is closed unless the server turns it on.
 - Every decision gets a permanent number (`ADR-007`) from the server. The person who accepts or rejects it is recorded as the reviewer.
 - Record a decision with context, options (pros and cons), the final choice, rationale and tags.
 - Status flow: proposed to accepted or rejected, then accepted to superseded.
@@ -72,7 +72,8 @@ All decision routes need a login token.
 
 | Method | Route | Purpose |
 |---|---|---|
-| POST | `/api/auth/register` | Create an account |
+| GET | `/api/auth/config` | Whether sign-up is open |
+| POST | `/api/auth/register` | Create an account (403 unless sign-up is on) |
 | POST | `/api/auth/login` | Log in |
 | GET | `/api/auth/me` | Current user |
 | GET | `/api/decisions` | List, search, filter and page |
@@ -111,6 +112,7 @@ Fill in `server/.env`:
 | `JWT_SECRET` | A long random string. |
 | `JWT_EXPIRES_IN` | How long a login lasts, for example `1d`. |
 | `MONGO_URI_TEST` | Test database. The name must end in `_test`. |
+| `ALLOW_SIGNUP` | `true` lets anyone create an account. Anything else, or leaving it out, closes sign-up. |
 
 This command makes a random secret:
 
@@ -147,7 +149,7 @@ Open `http://localhost:5173`.
 
 ### Make an admin
 
-Register in the app. Then run this and refresh the page:
+Sign-up is closed by default, so the first account needs it open for a moment. Set `ALLOW_SIGNUP=true` in `server/.env`, restart the server and register in the app. Then run this, refresh the page, and remove the setting again:
 
 ```bash
 mongosh decisionlog --eval 'db.users.updateOne({email:"you@example.com"},{$set:{role:"admin"}})'
@@ -201,7 +203,7 @@ Each task has a plan note in `.code0/tasks/`.
 
 - **What I asked:** Tests that use their own database so they can't touch real data, wiped between tests. They should cover auth, validation, permissions, status moves, supersede, search and paging.
 - **What Code0 did:** Set up Jest and Supertest and wrote the test files. The setup refuses to run unless the database name ends in `_test` (plan `6b27d5e21b66acaa64cf6fcb`).
-- **What I checked or changed:** There were about 100 tests at first and there are 130 now, after the later features. All of them pass.
+- **What I checked or changed:** There were about 100 tests at first and there are 140 now, after the later features. All of them pass.
 
 ### Task 4: The React client
 
@@ -222,4 +224,5 @@ Each task has a plan note in `.code0/tasks/`.
 - Search matches text inside the title, context, tags, author name and ADR number. It scans the collection, so it would need a text index for very large databases.
 - The list has no sort or tag filter in the screen. The API still supports `sort` and `tag`.
 - The Timeline graph shows the newest 100 decisions.
+- New accounts come from turning `ALLOW_SIGNUP` on for a while. There is no screen for an admin to add people.
 - Phone layouts were checked in an emulator, not on real iOS or Android devices.

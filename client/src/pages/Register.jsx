@@ -4,6 +4,7 @@ import Field from '../components/Field';
 import { BTN_PRIMARY, INPUT, PANEL } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import useSignupOpen from '../hooks/useSignupOpen';
 import { getErrorMessage, getFieldErrors } from '../services/api';
 
 // The same rules as the server, so mistakes show before a request is sent
@@ -19,6 +20,7 @@ const validate = ({ name, email, password }) => {
 export default function Register() {
   const { user, register } = useAuth();
   const showToast = useToast();
+  const signupOpen = useSignupOpen();
 
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [errors, setErrors] = useState({});
@@ -26,6 +28,19 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   if (user) return <Navigate to="/" replace />;
+
+  // No dead form: when the server has closed sign-up there is nothing to fill in
+  if (signupOpen === false) {
+    return (
+      <div className={`${PANEL} w-full max-w-[420px] mx-auto`}>
+        <h1 className="font-display text-headline-lg text-light-on-surface">Sign-up is closed</h1>
+        <p className="font-body text-body-md text-light-on-surface-variant">Ask an admin for an account.</p>
+        <p className="font-body text-body-md text-light-on-surface-variant">
+          Have an account? <Link className="text-accent" to="/login">Log in</Link>
+        </p>
+      </div>
+    );
+  }
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
