@@ -45,7 +45,23 @@ const listRules = [
   optionalQuery('limit').isInt({ min: 1, max: 50 }).withMessage('limit must be from 1 to 50'),
 ];
 
+// A required id sent in the request body
+const bodyId = (name) =>
+  body(name)
+    .isString().withMessage(`${name} is required`).bail()
+    .isMongoId().withMessage(`${name} must be a valid id`);
+
+const statusRules = [
+  idRule,
+  body('status')
+    .isString().withMessage('status is required').bail()
+    .isIn(STATUSES).withMessage(`status must be one of: ${STATUSES.join(', ')}`),
+];
+
 module.exports = {
+  statusRules,
+  supersedeRules: [idRule, bodyId('newDecisionId')],
+  relateRules: [idRule, bodyId('otherDecisionId')],
   idRule,
   listRules,
   createRules: decisionFields(false),

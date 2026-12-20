@@ -1,7 +1,13 @@
 const Decision = require('../models/Decision');
 const ApiError = require('../utils/ApiError');
 const { assertAuthorOrAdmin } = require('../utils/permissions');
-const { findDecision, deleteDecision } = require('../services/decisionService');
+const { assertStatusChange } = require('../utils/statusRules');
+const {
+  findDecision,
+  deleteDecision,
+  supersedeDecision,
+  relateDecisions,
+} = require('../services/decisionService');
 
 const MAIN_FIELDS = ['title', 'context', 'options', 'decision', 'rationale']; // frozen once superseded
 const EDITABLE_FIELDS = [...MAIN_FIELDS, 'tags'];
@@ -74,7 +80,33 @@ const listDecisions = async (req, res) => {
   res.json({ success: true, data, page, limit, total, totalPages: Math.ceil(total / limit) });
 };
 
+const changeStatus = async (req, res) => {
+  const decision = await findDecision(req.params.id);
+  assertStatusChange(decision, req.body.status, req.user);
+
+  decision.status = req.body.status;
+  await decision.save();
+  res.json({ success: true, data: decision });
+};
+
+const supersede = async (req, res) => {
+  const decision = await findDecision(req.params.id);
+  assertAuthorOrAdmin(decision, req.user);
+  await supersedeDecision(decision, req.body.newDecisionId);
+  res.json({ success: true, data: decision });
+};
+
+const relate = async (req, res) => {
+  const decision = await findDecision(req.params.id);
+  assertAuthorOrAdmin(decision, req.user);
+  await relateDecisions(decision, req.body.otherDecisionId);
+  res.json({ success: true, data: await findDecision(req.params.id) }); // re-read the new links
+};
+
 module.exports = {
+  changeStatus,
+  supersede,
+  relate,
   createDecision,
   getDecision,
   updateDecision,

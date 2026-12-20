@@ -13,5 +13,8 @@ router.post('/', rules.createRules, validate, controller.createDecision);
 router.get('/:id', rules.idRule, validate, controller.getDecision);
 router.put('/:id', rules.updateRules, validate, controller.updateDecision);
 router.delete('/:id', rules.idRule, validate, controller.removeDecision);
+router.patch('/:id/status', rules.statusRules, validate, controller.changeStatus);
+router.post('/:id/supersede', rules.supersedeRules, validate, controller.supersede);
+router.post('/:id/relate', rules.relateRules, validate, controller.relate);
 
 module.exports = router;
