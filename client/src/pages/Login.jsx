@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import Field from '../components/Field';
+import TestSignIn from '../components/TestSignIn';
 import { BTN_PRIMARY, INPUT, PANEL } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -59,6 +60,7 @@ export default function Login() {
       <p className="font-body text-body-md text-light-on-surface-variant">
         No account? <Link className="text-accent" to="/register">Register</Link>
       </p>
+      <TestSignIn onError={(error) => setFormError(error && getErrorMessage(error))} />
     </form>
   );
 }

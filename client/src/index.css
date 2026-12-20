@@ -9,3 +9,28 @@
   font-variation-settings: 'wght' 300;
 }
 [hidden] { display: none !important; }
+
+/* Phones and tablets (iOS and Android). Mouse screens keep the template's sizes. */
+@media (pointer: coarse) {
+  /* 48px meets Android's 48dp and Apple's 44pt minimum tap size */
+  button, select, input:not([type='checkbox']), header a, main a[class*='inline-flex'],
+  label:has(> input[type='checkbox']) { min-height: 48px; }
+  button, a[class*='w-9'] { min-width: 48px; }
+  /* iOS Safari zooms the page when a focused field's text is under 16px */
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* Keep content clear of the notch and home indicator (viewport-fit=cover) */
+header { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+footer { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+main {
+  padding-left: max(16px, env(safe-area-inset-left)) !important;
+  padding-right: max(16px, env(safe-area-inset-right)) !important;
+}
+@media (min-width: 768px) {
+  main {
+    padding-left: max(32px, env(safe-area-inset-left)) !important;
+    padding-right: max(32px, env(safe-area-inset-right)) !important;
+  }
+}
+.toast-region { bottom: calc(16px + env(safe-area-inset-bottom)); }

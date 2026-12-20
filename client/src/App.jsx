@@ -12,7 +12,7 @@ import Timeline from './pages/Timeline';
 
 export default function App() {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen min-h-[100dvh] flex flex-col">
       <Navbar />
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-gutter-md md:px-page-margin py-section flex flex-col gap-gutter-xl">
         <Routes>
