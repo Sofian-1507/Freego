@@ -32,6 +32,12 @@ const userSchema = new mongoose.Schema(
       enum: ['admin', 'member'],
       default: 'member',
     },
+    // Password reset. Only a hash of the emailed token is stored, so a copy of the database
+    // cannot be used to reset anyone's password. Both fields are cleared once it is used.
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    // Logins issued before this moment stop working (see auth.js)
+    passwordChangedAt: { type: Date },
   },
   { timestamps: true } // adds createdAt and updatedAt
 );
@@ -51,6 +57,7 @@ userSchema.methods.comparePassword = function (plainPassword) {
 userSchema.set('toJSON', {
   transform: (doc, ret) => {
     delete ret.password;
+    delete ret.passwordChangedAt;
     delete ret.__v;
     return ret;
   },

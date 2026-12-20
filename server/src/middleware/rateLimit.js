@@ -33,6 +33,14 @@ const registerLimiter = rateLimit({
   message: tooMany('sign-up attempts'),
 });
 
+// Asking for a reset email, or trying a reset link. Every attempt counts, so this cannot be
+// used to flood someone's inbox or to guess links.
+const passwordResetLimiter = rateLimit({
+  ...common,
+  limit: fromEnv('AUTH_RATE_LIMIT_MAX', 10),
+  message: tooMany('password reset attempts'),
+});
+
 // A gentler limit for everything else. It is high enough for normal use of the app.
 const apiLimiter = rateLimit({
   ...common,
@@ -40,4 +48,4 @@ const apiLimiter = rateLimit({
   message: tooMany('requests'),
 });
 
-module.exports = { loginLimiter, registerLimiter, apiLimiter };
+module.exports = { loginLimiter, registerLimiter, passwordResetLimiter, apiLimiter };

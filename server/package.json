@@ -27,7 +27,8 @@
     "express-validator": "^7.3.2",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
-    "morgan": "^1.12.1"
+    "morgan": "^1.12.1",
+    "nodemailer": "^10.6.8"
   },
   "devDependencies": {
     "jest": "^30.5.2",

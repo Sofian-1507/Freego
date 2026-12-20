@@ -14,6 +14,7 @@ const mongoose = require('mongoose');
 const User = require('../src/models/User');
 const Decision = require('../src/models/Decision');
 const Counter = require('../src/models/Counter');
+const { outbox } = require('../src/utils/mailer');
 
 // The tests delete data, so they only ever touch a database whose name ends in "_test"
 const isTestDatabase = () =>
@@ -43,6 +44,7 @@ beforeAll(async () => {
 
 // Each test starts with an empty database, so tests can't affect each other
 afterEach(async () => {
+  outbox.length = 0; // emails "sent" by the test that just ran
   if (isTestDatabase()) await emptyDatabase();
 });
 

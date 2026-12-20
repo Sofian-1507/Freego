@@ -19,6 +19,11 @@ const protect = async (req, res, next) => {
     throw new ApiError(401, 'Not authorised, user no longer exists');
   }
 
+  // A password change (a reset) logs out every earlier login. iat is in whole seconds.
+  if (user.passwordChangedAt && payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+    throw new ApiError(401, 'Not authorised, the password was changed. Log in again.');
+  }
+
   req.user = user;
   next();
 };
