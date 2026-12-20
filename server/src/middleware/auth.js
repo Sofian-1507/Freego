@@ -10,12 +10,8 @@ const protect = async (req, res, next) => {
     throw new ApiError(401, 'Not authorised, no token');
   }
 
-  let payload;
-  try {
-    payload = jwt.verify(token, process.env.JWT_SECRET); // checks signature and expiry
-  } catch {
-    throw new ApiError(401, 'Not authorised, invalid or expired token');
-  }
+  // Checks signature and expiry. It throws if either fails, and errorHandler returns 401.
+  const payload = jwt.verify(token, process.env.JWT_SECRET);
 
   // The account may have been deleted after the token was issued
   const user = await User.findById(payload.id);
@@ -27,4 +23,13 @@ const protect = async (req, res, next) => {
   next();
 };
 
-module.exports = protect;
+// Returns a middleware for the given roles, e.g. authorize('admin').
+// Use it after protect, which sets req.user.
+const authorize = (...roles) => (req, res, next) => {
+  if (!roles.includes(req.user.role)) {
+    throw new ApiError(403, 'You do not have permission to do this');
+  }
+  next();
+};
+
+module.exports = { protect, authorize };

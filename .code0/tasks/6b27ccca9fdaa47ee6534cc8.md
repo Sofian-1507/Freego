@@ -5,7 +5,7 @@ Repositories: sofian-1507/freego
 
 ## Tasks
 
-- [ ] Add register, login and get-me with hashed passwords and JWT
+- [x] Add register, login and get-me with hashed passwords and JWT
 
 ---
 

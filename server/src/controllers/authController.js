@@ -3,20 +3,13 @@ const ApiError = require('../utils/ApiError');
 const generateToken = require('../utils/generateToken');
 
 // Express 5 sends errors thrown in async functions to errorHandler, so no try/catch here.
-
-// Rejects missing values and objects such as { "$ne": null }, which could change a query
-const requireStrings = (...values) => {
-  if (values.some((value) => typeof value !== 'string' || value === '')) {
-    throw new ApiError(400, 'Please provide all required fields as text');
-  }
-};
+// The input was already checked by the rules in authValidators.js.
 
 const register = async (req, res) => {
   // Only these fields are read, so a client cannot choose their own role
-  const { name, email, password } = req.body || {};
-  requireStrings(name, email, password);
+  const { name, email, password } = req.body;
 
-  // The schema lowercases and trims the email in this query too
+  // The schema lowercases the email in this query too
   const existingUser = await User.findOne({ email });
   if (existingUser) {
     throw new ApiError(409, 'Email is already registered');
@@ -28,8 +21,7 @@ const register = async (req, res) => {
 };
 
 const login = async (req, res) => {
-  const { email, password } = req.body || {};
-  requireStrings(email, password);
+  const { email, password } = req.body;
 
   const user = await User.findOne({ email }).select('+password');
 

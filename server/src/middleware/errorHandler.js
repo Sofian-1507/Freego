@@ -2,7 +2,7 @@
 const errorHandler = (err, req, res, next) => {
   let statusCode = err.statusCode || 500;
   let message = err.message;
-  let errors;
+  let errors = err.errors || [];
 
   if (err.name === 'ValidationError') {
     // A Mongoose schema rule failed
@@ -10,9 +10,17 @@ const errorHandler = (err, req, res, next) => {
     message = 'Validation failed';
     errors = Object.values(err.errors).map((e) => ({ field: e.path, message: e.message }));
   } else if (err.code === 11000) {
-    // MongoDB unique index: two requests registered the same email at the same moment
+    // MongoDB unique index, e.g. two requests registering the same email at the same moment
     statusCode = 409;
-    message = 'Email is already registered';
+    const field = Object.keys(err.keyValue || {})[0] || 'value';
+    message = field === 'email' ? 'Email is already registered' : `Duplicate ${field}`;
+  } else if (err.name === 'CastError') {
+    // e.g. findById('abc'): the text is not a valid ObjectId
+    statusCode = 400;
+    message = `Invalid ${err.path}`;
+  } else if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    statusCode = 401;
+    message = 'Not authorised, invalid or expired token';
   } else if (err.type === 'entity.parse.failed') {
     // express.json() could not read the body
     statusCode = 400;
@@ -23,9 +31,9 @@ const errorHandler = (err, req, res, next) => {
   if (statusCode >= 500) {
     console.error(err);
     message = 'Something went wrong';
+    errors = [];
   }
 
-  // `errors` is left out of the JSON when it is undefined
   res.status(statusCode).json({ success: false, message, errors });
 };
 

@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
 const authRoutes = require('./routes/authRoutes');
+const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -18,7 +19,8 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 
-// Must come after the routes, so it can catch their errors
+// These two must come after the routes: unknown URLs first, then all errors
+app.use(notFound);
 app.use(errorHandler);
 
 // Export without listening, so tests can use the app without opening a port
