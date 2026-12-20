@@ -13,13 +13,13 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Runs after every response. A 401 on a request that carried a token means the
-// session expired, so tell AuthContext to log out. (A wrong password on the login
-// form is also a 401, but no token was sent with it.)
+// Runs after every response. A 401 means we are no longer logged in (the token expired,
+// or was removed in another tab), so tell AuthContext. The exception is the login
+// request, where 401 just means a wrong password.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && error.config.headers.Authorization) {
+    if (error.response?.status === 401 && error.config.url !== '/auth/login') {
       localStorage.removeItem(TOKEN_KEY);
       window.dispatchEvent(new Event('auth:expired'));
     }

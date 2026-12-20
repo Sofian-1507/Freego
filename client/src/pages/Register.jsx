@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import Field from '../components/Field';
+import { BTN_PRIMARY, INPUT, PANEL } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage, getFieldErrors } from '../services/api';
@@ -48,23 +49,23 @@ export default function Register() {
   };
 
   return (
-    <form className="panel stack auth-form" onSubmit={handleSubmit} noValidate>
-      <h1>Create account</h1>
-      {formError && <p className="alert" role="alert">{formError}</p>}
+    <form className={`${PANEL} w-full max-w-[420px] mx-auto`} onSubmit={handleSubmit} noValidate>
+      <h1 className="font-display text-headline-lg text-light-on-surface">Create account</h1>
+      {formError && <p className="font-mono text-mono-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-sm" role="alert">{formError}</p>}
       <Field label="Name" error={errors.name}>
-        <input name="name" autoComplete="name" value={form.name} onChange={handleChange} />
+        <input className={INPUT} name="name" autoComplete="name" value={form.name} onChange={handleChange} />
       </Field>
       <Field label="Email" error={errors.email}>
-        <input type="email" name="email" autoComplete="email" value={form.email} onChange={handleChange} />
+        <input className={INPUT} type="email" name="email" autoComplete="email" value={form.email} onChange={handleChange} />
       </Field>
       <Field label="Password (8 characters or more)" error={errors.password}>
-        <input type="password" name="password" autoComplete="new-password" value={form.password} onChange={handleChange} />
+        <input className={INPUT} type="password" name="password" autoComplete="new-password" value={form.password} onChange={handleChange} />
       </Field>
-      <button className="btn btn-primary" disabled={busy}>
+      <button className={`${BTN_PRIMARY} font-label text-label-lg`} disabled={busy}>
         {busy ? 'Creating…' : 'Register'}
       </button>
-      <p className="muted">
-        Have an account? <Link to="/login">Log in</Link>
+      <p className="font-body text-body-md text-light-on-surface-variant">
+        Have an account? <Link className="text-accent" to="/login">Log in</Link>
       </p>
     </form>
   );

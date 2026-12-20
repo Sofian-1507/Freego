@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getErrorMessage } from '../services/api';
 import { listAllDecisions } from '../services/decisions';
+import { ERROR_TEXT, INPUT } from './ui';
+
+const SMALL = 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change disabled:opacity-50';
+const QUIET = `${SMALL} bg-light-surface-container-highest text-light-on-surface hover:bg-light-surface-dim`;
 
 // Picks which accepted decision replaces this one
-export default function SupersedePanel({ decision, onConfirm, onCancel }) {
+export default function SupersedePanel({ decision, onConfirm, onCancel, onMark }) {
   const [choices, setChoices] = useState(null); // null while loading
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
@@ -15,30 +19,25 @@ export default function SupersedePanel({ decision, onConfirm, onCancel }) {
       .catch((err) => setError(getErrorMessage(err)));
   }, [decision._id]);
 
-  if (error) return <p className="alert">{error}</p>;
-  if (!choices) return <p className="muted">Loading decisions…</p>;
+  if (error) return <p className={ERROR_TEXT}>{error}</p>;
+  if (!choices) return <p className="font-body text-body-md text-light-on-surface-variant">Loading decisions…</p>;
 
   return (
-    <div className="stack">
+    <div className="flex flex-col gap-gutter-sm">
       {choices.length === 0 ? (
-        <p className="muted">No accepted decision is available as a replacement.</p>
+        <p className="font-body text-body-md text-light-on-surface-variant">No accepted decision is available as a replacement.</p>
       ) : (
-        <select aria-label="Replacement decision" value={selected} onChange={(e) => setSelected(e.target.value)}>
+        <select aria-label="Replacement decision" value={selected} onChange={(e) => setSelected(e.target.value)} className={INPUT}>
           <option value="">Choose the replacement…</option>
           {choices.map((d) => (
-            <option key={d._id} value={d._id}>
-              {d.title}
-            </option>
+            <option key={d._id} value={d._id}>{d.title}</option>
           ))}
         </select>
       )}
-      <div className="row">
-        <button type="button" className="btn btn-primary btn-small" disabled={!selected} onClick={() => onConfirm(selected)}>
-          Confirm
-        </button>
-        <button type="button" className="btn btn-small" onClick={onCancel}>
-          Cancel
-        </button>
+      <div className="flex flex-wrap gap-gutter-sm">
+        <button type="button" disabled={!selected} onClick={() => onConfirm(selected)} className={`${SMALL} bg-accent text-on-accent hover:bg-light-inverse-surface`}>Confirm</button>
+        <button type="button" onClick={onMark} className={QUIET}>Mark without replacement</button>
+        <button type="button" onClick={onCancel} className={QUIET}>Cancel</button>
       </div>
     </div>
   );

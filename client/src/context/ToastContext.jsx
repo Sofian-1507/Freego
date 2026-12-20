@@ -18,8 +18,10 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={showToast}>
       {children}
       {/* aria-live makes screen readers announce new messages */}
-      <div className="toast-region" aria-live="polite">
-        {toast && <div className={`toast toast-${toast.type}`}>{toast.message}</div>}
+      <div className="fixed right-4 bottom-4 left-4 flex justify-end pointer-events-none" aria-live="polite">
+        {toast && <div className={`font-mono text-mono-sm px-gutter-md py-gutter-sm rounded-sm ${toast.type === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-accent-container text-on-accent-container'}`}>
+            {toast.message}
+          </div>}
       </div>
     </ToastContext.Provider>
   );

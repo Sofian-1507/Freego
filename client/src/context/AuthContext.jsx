@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import api, { TOKEN_KEY } from '../services/api';
+import api, { TOKEN_KEY, getErrorMessage } from '../services/api';
+import { useToast } from './ToastContext';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const showToast = useToast();
   const [user, setUser] = useState(null);
   // Only "loading" if there is a token to check
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)));
@@ -14,9 +16,9 @@ export function AuthProvider({ children }) {
     api
       .get('/auth/me')
       .then((res) => setUser(res.data.user))
-      .catch(() => setUser(null))
+      .catch((error) => showToast(getErrorMessage(error), 'error')) // e.g. the API is down
       .finally(() => setLoading(false));
-  }, []);
+  }, [showToast]);
 
   // api.js fires this when the token is rejected
   useEffect(() => {

@@ -16,6 +16,9 @@ export const changeStatus = (id, status) => api.patch(`/decisions/${id}/status`,
 export const supersedeDecision = (id, newDecisionId) =>
   api.post(`/decisions/${id}/supersede`, { newDecisionId });
 
+export const relateDecision = (id, otherDecisionId) =>
+  api.post(`/decisions/${id}/relate`, { otherDecisionId });
+
 // The API returns at most 50 per request, so keep asking until the last page
 export const listAllDecisions = async (params = {}) => {
   const all = [];

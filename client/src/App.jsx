@@ -1,5 +1,7 @@
 import { Link, Route, Routes } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import { State } from './components/ui';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -10,9 +12,9 @@ import Timeline from './pages/Timeline';
 
 export default function App() {
   return (
-    <>
+    <div className="min-h-screen flex flex-col">
       <Navbar />
-      <main className="container page">
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-gutter-md md:px-page-margin py-section flex flex-col gap-gutter-xl">
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -27,9 +29,10 @@ export default function App() {
             <Route path="/timeline" element={<Timeline />} />
           </Route>
 
-          <Route path="*" element={<p className="state">Page not found. <Link to="/">Go home</Link></p>} />
+          <Route path="*" element={<State>Page not found. <Link className="text-accent" to="/">Go home</Link></State>} />
         </Routes>
       </main>
-    </>
+      <Footer />
+    </div>
   );
 }

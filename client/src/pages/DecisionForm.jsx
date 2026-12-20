@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import Field from '../components/Field';
-import Icon from '../components/Icon';
 import OptionRows, { newOption } from '../components/OptionRows';
-import TagsInput from '../components/TagsInput';
+import { BTN_PRIMARY, ERROR_TEXT, FEEDBACK, FIELD_LABEL, Icon, INPUT, PANEL, State } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import useAllDecisions from '../hooks/useAllDecisions';
 import { getErrorMessage, getFieldErrors } from '../services/api';
-import { createDecision, getDecision, updateDecision } from '../services/decisions';
+import { changeStatus, createDecision, getDecision, relateDecision, updateDecision } from '../services/decisions';
+import { adr } from '../utils/adr';
 import { canModify } from '../utils/permissions';
 
 const emptyForm = () => ({
@@ -16,7 +16,7 @@ const emptyForm = () => ({
   options: [newOption(), newOption()],
   decision: '',
   rationale: '',
-  tags: [],
+  tags: '', // comma separated, as typed
 });
 
 // The same rules as the server
@@ -29,6 +29,8 @@ const validate = (form) => {
   form.options.forEach((option, i) => {
     if (!option.name.trim()) errors[`options[${i}].name`] = 'Option name is required';
   });
+  if (!form.decision.trim()) errors.decision = 'Decision is required';
+  if (!form.rationale.trim()) errors.rationale = 'Rationale is required';
   return errors;
 };
 
@@ -36,8 +38,11 @@ const validate = (form) => {
 const toLines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
 
 // Turns the form state into the shape the API expects
+const toTags = (text) => [...new Set(text.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
+
 const toBody = (form) => ({
   ...form,
+  tags: toTags(form.tags),
   options: form.options.map((o) => ({ name: o.name, pros: toLines(o.pros), cons: toLines(o.cons) })),
 });
 
@@ -54,6 +59,9 @@ export default function DecisionForm() {
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('proposed');
+  const [picked, setPicked] = useState([]); // ids of decisions to link
+  const { decisions, ids } = useAllDecisions(id);
 
   useEffect(() => {
     if (!id) return;
@@ -66,16 +74,17 @@ export default function DecisionForm() {
           options: d.options.map(newOption),
           decision: d.decision,
           rationale: d.rationale,
-          tags: d.tags,
+          tags: d.tags.join(', '),
         });
       })
       .catch((err) => setLoadError(getErrorMessage(err)));
   }, [id]);
 
-  if (loadError) return <p className="state" role="alert">{loadError}</p>;
-  if (id && !original) return <p className="state">Loading…</p>;
+  if (loadError) return <State role="alert">{loadError}</State>;
+  // Also true while moving between two edit pages: never show one decision under another's id
+  if (id && original?._id !== id) return <State>Loading…</State>;
   if (original && !canModify(original, user)) {
-    return <p className="state">Only the author or an admin can edit this decision.</p>;
+    return <State>Only the author or an admin can edit this decision.</State>;
   }
 
   const locked = original?.status === 'superseded'; // only tags can change then
@@ -95,8 +104,16 @@ export default function DecisionForm() {
     try {
       let saved;
       if (!id) saved = await createDecision(toBody(form));
-      else saved = await updateDecision(id, locked ? { tags: form.tags } : toBody(form));
-      showToast(id ? 'Decision updated' : 'Decision recorded');
+      else saved = await updateDecision(id, locked ? { tags: toTags(form.tags) } : toBody(form));
+      // Status and links have their own routes. The decision is already saved if one fails,
+      // so report it and still leave the form, or a second Submit would create a duplicate.
+      try {
+        if (!id && status === 'accepted') await changeStatus(saved._id, 'accepted');
+        for (const other of picked) await relateDecision(saved._id, other);
+        showToast(id ? 'Decision updated' : 'Decision recorded');
+      } catch (error) {
+        showToast(`Saved, but: ${getErrorMessage(error)}`, 'error');
+      }
       navigate(`/decisions/${saved._id}`);
     } catch (error) {
       setErrors(getFieldErrors(error));
@@ -107,56 +124,125 @@ export default function DecisionForm() {
 
   const cancelTo = id ? `/decisions/${id}` : '/';
 
+  const isAdmin = user.role === 'admin';
+  const others = (decisions ?? []).filter((d) => d._id !== id);
+  const linked = original?.related ?? [];
+  const number = id ? ids.get(id) : decisions && adr(decisions.length + 1);
+  const fieldError = (name) =>
+    errors[name] && <span className={ERROR_TEXT} role="alert">{errors[name]}</span>;
+  const label = (icon, text) => (
+    <span className={FIELD_LABEL}>
+      <Icon name={icon} className="text-[14px]" />
+      {text}
+    </span>
+  );
+
   return (
     <>
-      <Link to={cancelTo} className="muted">
-        <Icon name="arrow_back" /> Back
-      </Link>
-      <h1>{id ? 'Edit decision' : 'New decision'}</h1>
+      <div>
+        <Link to={cancelTo} className="inline-flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+          <Icon name="arrow_back" className="text-[18px]" />
+          <span>Decisions</span>
+        </Link>
+      </div>
 
-      <form className="columns" onSubmit={handleSubmit} noValidate>
-        <div className="stack">
-          {formError && (
-            <div className="alert" role="alert">
-              {formError}
-              {Object.values(errors).map((message, i) => (
-                <div key={i}>• {message}</div>
-              ))}
-            </div>
-          )}
-          {locked && <p className="marker">This decision is superseded. Only its tags can change.</p>}
+      <section className="flex flex-col gap-gutter-xs">
+        <span className="font-mono text-mono-sm text-light-on-surface-variant uppercase">{number}</span>
+        <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">{id ? 'Edit decision' : 'New decision'}</h1>
+      </section>
 
-          <section className="panel stack">
-            <Field label="Title" error={errors.title}>
-              <input disabled={locked} value={form.title} placeholder="Why we chose…" onChange={(e) => setField('title', e.target.value)} />
-            </Field>
-            <Field label="Context" error={errors.context}>
-              <textarea rows="4" disabled={locked} value={form.context} placeholder="Problem and constraints…" onChange={(e) => setField('context', e.target.value)} />
-            </Field>
+      <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+        <div className="lg:col-span-8 flex flex-col gap-gutter-xl">
+          {locked && <p className={FEEDBACK}>This decision is superseded. Only its tags can change.</p>}
+
+          <section className={PANEL}>
+            <label className="flex flex-col gap-gutter-xs">
+              {label('title', 'Title')}
+              <input type="text" required disabled={locked} value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Why we chose..." className={`${INPUT} transition-colors duration-state-change`} />
+              {fieldError('title')}
+            </label>
+            <label className="flex flex-col gap-gutter-xs">
+              {label('subject', 'Context')}
+              <textarea rows="3" required disabled={locked} value={form.context} onChange={(e) => setField('context', e.target.value)} placeholder="Problem & constraints..." className={`${INPUT} transition-colors duration-state-change`} />
+              {fieldError('context')}
+            </label>
           </section>
 
-          <OptionRows options={form.options} errors={errors} disabled={locked} onChange={(options) => setField('options', options)} />
+          <OptionRows
+            options={form.options}
+            errors={errors}
+            disabled={locked}
+            onChange={(options) => {
+              // Errors are keyed by row number, so they are wrong once rows are added or removed
+              if (options.length !== form.options.length) setErrors({});
+              setField('options', options);
+            }}
+          />
 
-          <section className="panel stack">
-            <Field label="Decision" error={errors.decision}>
-              <input disabled={locked} value={form.decision} placeholder="Chosen option" onChange={(e) => setField('decision', e.target.value)} />
-            </Field>
-            <Field label="Rationale" error={errors.rationale}>
-              <textarea rows="4" disabled={locked} value={form.rationale} placeholder="Why this won…" onChange={(e) => setField('rationale', e.target.value)} />
-            </Field>
+          <section className={PANEL}>
+            <label className="flex flex-col gap-gutter-xs">
+              {label('check_box', 'Decision')}
+              <input type="text" required disabled={locked} value={form.decision} onChange={(e) => setField('decision', e.target.value)} placeholder="Chosen option" className={INPUT} />
+              {fieldError('decision')}
+            </label>
+            <label className="flex flex-col gap-gutter-xs">
+              {label('lightbulb', 'Rationale')}
+              <textarea rows="3" required disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this won..." className={INPUT} />
+              {fieldError('rationale')}
+            </label>
           </section>
         </div>
 
-        <aside className="panel stack">
-          <span className="label">Tags</span>
-          <TagsInput tags={form.tags} onChange={(tags) => setField('tags', tags)} />
-          {errors.tags && <span className="field-error">{errors.tags}</span>}
-          <button className="btn btn-primary" disabled={busy}>
-            <Icon name="send" /> {busy ? 'Saving…' : id ? 'Save changes' : 'Record decision'}
-          </button>
-          <Link className="btn" to={cancelTo}>
-            <Icon name="close" /> Cancel
-          </Link>
+        <aside className="lg:col-span-4 flex flex-col gap-gutter-lg">
+          <div className={PANEL}>
+            <div className="flex flex-col gap-gutter-xs">
+              {label('flag', 'Status')}
+              {/* Status of an existing decision is changed on its own page */}
+              <select aria-label="Status" disabled={Boolean(id)} value={original?.status ?? status} onChange={(e) => setStatus(e.target.value)} className={INPUT}>
+                <option value="proposed">Proposed</option>
+                <option value="accepted" disabled={!isAdmin}>{isAdmin ? 'Accepted' : 'Accepted (Admin)'}</option>
+                {id && <option value="rejected">Rejected</option>}
+                {id && <option value="superseded">Superseded</option>}
+              </select>
+            </div>
+
+            <label className="flex flex-col gap-gutter-xs">
+              {label('sell', 'Tags')}
+              <input type="text" value={form.tags} onChange={(e) => setField('tags', e.target.value)} placeholder="tag1, tag2" className="w-full px-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface border-0 rounded font-mono text-mono-sm focus:ring-2 focus:ring-accent" />
+              {fieldError('tags')}
+            </label>
+
+            <div className="flex flex-col gap-gutter-sm">
+              {label('link', 'Links')}
+              {others.length === 0 && <span className="font-mono text-mono-sm text-light-on-surface-variant">No other decisions yet.</span>}
+              {others.map((d) => (
+                <label key={d._id} className="flex items-center gap-gutter-sm p-gutter-sm bg-light-surface-container rounded cursor-pointer">
+                  {/* The API can add links but not remove them */}
+                  <input
+                    type="checkbox"
+                    disabled={linked.includes(d._id)}
+                    checked={linked.includes(d._id) || picked.includes(d._id)}
+                    onChange={(e) => setPicked(e.target.checked ? [...picked, d._id] : picked.filter((x) => x !== d._id))}
+                    className="rounded-sm border-0 text-accent focus:ring-accent"
+                  />
+                  <span className="font-mono text-mono-sm text-light-on-surface">{ids.get(d._id)} · {d.title}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
+              <button type="submit" disabled={busy} className={BTN_PRIMARY}>
+                <Icon name="send" className="text-[18px]" />
+                <span className="font-label text-label-lg">{busy ? 'Saving…' : isAdmin ? 'Publish' : 'Submit'}</span>
+              </button>
+              <Link to={cancelTo} className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm bg-light-surface-container text-light-on-surface rounded font-label text-label-lg hover:bg-light-surface-container-highest transition-colors duration-state-change">
+                <Icon name="close" className="text-[18px]" />
+                <span>Cancel</span>
+              </Link>
+            </div>
+
+            {formError && <p className="font-mono text-mono-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-sm" role="alert">{formError}</p>}
+          </div>
         </aside>
       </form>
     </>

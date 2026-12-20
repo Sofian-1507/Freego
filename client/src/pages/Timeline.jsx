@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import Icon from '../components/Icon';
-import StatusBadge from '../components/StatusBadge';
-import { getErrorMessage } from '../services/api';
-import { listAllDecisions } from '../services/decisions';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import StatusShape from '../components/StatusShape';
+import { State } from '../components/ui';
+import useAllDecisions from '../hooks/useAllDecisions';
+import useMediaQuery from '../hooks/useMediaQuery';
 import { formatDate, formatMonth } from '../utils/format';
+import { STATUS } from '../utils/timelineOption';
+
+// Loaded only when needed, so other pages (and phones) don't download ECharts
+const TimelineChart = lazy(() => import('../components/TimelineChart'));
 
 // [newest...] -> { "December 2026": [...], "November 2026": [...] }, order preserved
 const groupByMonth = (decisions) =>
@@ -15,55 +19,109 @@ const groupByMonth = (decisions) =>
   }, {});
 
 export default function Timeline() {
-  const [decisions, setDecisions] = useState(null); // null while loading
-  const [error, setError] = useState('');
+  const { decisions, ids, error } = useAllDecisions(); // newest first; ids = ADR numbers
+  const [filter, setFilter] = useState(''); // '' means every status
+  const [activeId, setActiveId] = useState(null); // hovered or focused decision
+  const wide = useMediaQuery('(min-width: 768px)');
+  const navigate = useNavigate();
+  const open = useCallback((id) => navigate(`/decisions/${id}`), [navigate]);
 
-  useEffect(() => {
-    listAllDecisions({ sort: 'newest' })
-      .then(setDecisions)
-      .catch((err) => setError(getErrorMessage(err)));
-  }, []);
-
-  if (error) return <p className="state" role="alert">{error}</p>;
-  if (!decisions) return <p className="state">Loading timeline…</p>;
-
-  // To turn a supersedes / supersededBy id into a title
-  const byId = new Map(decisions.map((d) => [d._id, d]));
-
-  const marker = (icon, text, otherId) => (
-    <div className="marker">
-      <Icon name={icon} />
-      <span>
-        {text} <Link to={`/decisions/${otherId}`}>{byId.get(otherId)?.title ?? 'another decision'}</Link>
-      </span>
-    </div>
+  // useMemo keeps these the same between hovers, so the chart is not fed "new" data
+  const visible = useMemo(
+    () => (decisions ?? []).filter((d) => !filter || d.status === filter),
+    [decisions, filter]
   );
+
+  if (error) return <State role="alert">{error}</State>;
+  if (!decisions) return <State>Loading timeline…</State>;
+
+  // "Replaces ADR-002 · Related to ADR-001", so the list says what the lines show
+  const describeLinks = (d) =>
+    [
+      d.supersedes && `Replaces ${ids.get(d.supersedes) ?? 'another decision'}`,
+      d.supersededBy && `Replaced by ${ids.get(d.supersededBy) ?? 'another decision'}`,
+      d.related.length > 0 && `Related to ${d.related.map((id) => ids.get(id)).filter(Boolean).join(', ')}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   return (
     <>
-      <h1>Timeline</h1>
-      {decisions.length === 0 && <p className="state">No decisions recorded yet.</p>}
+      <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface">Timeline</h1>
 
-      {Object.entries(groupByMonth(decisions)).map(([month, items]) => (
-        <section key={month} className="stack">
-          <h2>{month}</h2>
-          {items.map((d) => (
-            <article key={d._id} className="card stack">
-              <div className="row">
-                <span className="mono muted">{formatDate(d.createdAt)}</span>
-                <StatusBadge status={d.status} />
-              </div>
-              <h3>
-                <Link className="card-title" to={`/decisions/${d._id}`}>
-                  {d.title}
-                </Link>
-              </h3>
-              {d.supersededBy && marker('swap_horiz', 'Replaced by', d.supersededBy)}
-              {d.supersedes && marker('subdirectory_arrow_right', 'Replaces', d.supersedes)}
-            </article>
+      {decisions.length === 0 ? (
+        <State>No decisions recorded yet.</State>
+      ) : (
+        <>
+          {/* Counts are of all decisions. Press one to filter, press again to clear. */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-gutter-md" role="group" aria-label="Filter by status">
+            {Object.entries(STATUS).map(([status, { label }]) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={filter === status}
+                onClick={() => setFilter(filter === status ? '' : status)}
+                className={`flex flex-col items-start gap-gutter-xs p-gutter-md rounded transition-colors duration-state-change ${
+                  filter === status ? 'bg-accent text-on-accent' : 'bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container'
+                }`}
+              >
+                <span className="font-display text-headline-lg">{decisions.filter((d) => d.status === status).length}</span>
+                <span className="font-label text-label-sm">{label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Legend */}
+          <ul className="flex flex-wrap gap-gutter-md font-body text-body-md text-light-on-surface-variant">
+            {Object.entries(STATUS).map(([status, { label }]) => (
+              <li key={status} className="flex items-center gap-gutter-xs">
+                <StatusShape status={status} /> {label}
+              </li>
+            ))}
+            {wide && <li>Solid arrow: old → new. Dashed: related (hover or focus).</li>}
+          </ul>
+
+          {visible.length === 0 && <State>No {STATUS[filter]?.label.toLowerCase()} decisions.</State>}
+
+          {wide && visible.length > 0 && (
+            <div className="bg-light-surface rounded">
+              <Suspense fallback={<State>Loading chart…</State>}>
+                <TimelineChart decisions={visible} ids={ids} activeId={activeId} onActive={setActiveId} onOpen={open} />
+              </Suspense>
+            </div>
+          )}
+
+          {Object.entries(groupByMonth(visible)).map(([month, items]) => (
+            <section key={month} className="flex flex-col gap-gutter-sm">
+              <h2 className="font-headline text-headline-md text-light-on-surface">{month}</h2>
+              <ul className="flex flex-col gap-gutter-xs">
+                {items.map((d) => (
+                  <li key={d._id} className="bg-light-surface-container-low rounded">
+                    {/* Focusing or hovering a link highlights the node in the chart */}
+                    <Link
+                      to={`/decisions/${d._id}`}
+                      onFocus={() => setActiveId(d._id)}
+                      onBlur={() => setActiveId(null)}
+                      onMouseEnter={() => setActiveId(d._id)}
+                      onMouseLeave={() => setActiveId(null)}
+                      className="flex flex-wrap items-center gap-gutter-sm p-gutter-md text-light-on-surface hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent rounded"
+                    >
+                      <StatusShape status={d.status} />
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                        {ids.get(d._id)} · {formatDate(d.createdAt)}
+                      </span>
+                      <span className="font-body text-body-md break-words min-w-0">{d.title}</span>
+                      <span className="font-body text-body-md text-light-on-surface-variant">
+                        {[STATUS[d.status].label, describeLinks(d)].filter(Boolean).join(' · ')}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </section>
-      ))}
+        </>
+      )}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import Field from '../components/Field';
+import { BTN_PRIMARY, INPUT, PANEL } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage, getFieldErrors } from '../services/api';
@@ -8,7 +9,8 @@ import { getErrorMessage, getFieldErrors } from '../services/api';
 export default function Login() {
   const { user, login } = useAuth();
   const showToast = useToast();
-  const from = useLocation().state?.from?.pathname || '/';
+  // The whole location, so filters such as ?tag=database are kept
+  const from = useLocation().state?.from || '/';
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
@@ -42,20 +44,20 @@ export default function Login() {
   };
 
   return (
-    <form className="panel stack auth-form" onSubmit={handleSubmit} noValidate>
-      <h1>Log in</h1>
-      {formError && <p className="alert" role="alert">{formError}</p>}
+    <form className={`${PANEL} w-full max-w-[420px] mx-auto`} onSubmit={handleSubmit} noValidate>
+      <h1 className="font-display text-headline-lg text-light-on-surface">Log in</h1>
+      {formError && <p className="font-mono text-mono-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-sm" role="alert">{formError}</p>}
       <Field label="Email" error={errors.email}>
-        <input type="email" name="email" autoComplete="email" value={form.email} onChange={handleChange} />
+        <input className={INPUT} type="email" name="email" autoComplete="email" value={form.email} onChange={handleChange} />
       </Field>
       <Field label="Password" error={errors.password}>
-        <input type="password" name="password" autoComplete="current-password" value={form.password} onChange={handleChange} />
+        <input className={INPUT} type="password" name="password" autoComplete="current-password" value={form.password} onChange={handleChange} />
       </Field>
-      <button className="btn btn-primary" disabled={busy}>
+      <button className={`${BTN_PRIMARY} font-label text-label-lg`} disabled={busy}>
         {busy ? 'Logging in…' : 'Log in'}
       </button>
-      <p className="muted">
-        No account? <Link to="/register">Register</Link>
+      <p className="font-body text-body-md text-light-on-surface-variant">
+        No account? <Link className="text-accent" to="/register">Register</Link>
       </p>
     </form>
   );
