@@ -7,7 +7,7 @@ import { useToast } from '../context/ToastContext';
 import useDebounce from '../hooks/useDebounce';
 import { getErrorMessage, getFieldErrors } from '../services/api';
 import {
-  changeStatus, createDecision, getDecision, getStats, listDecisions, relateDecision, unrelateDecision, updateDecision,
+  createDecision, getDecision, getStats, listDecisions, relateDecision, unrelateDecision, updateDecision,
 } from '../services/decisions';
 import { adr } from '../utils/adr';
 import { canModify } from '../utils/permissions';
@@ -16,15 +16,13 @@ const emptyForm = () => ({
   title: '',
   context: '',
   options: [newOption(), newOption()],
-  decision: '',
+  chosen: '', // key of the picked option, 'legacy' for older free text, or '' for not decided yet
   rationale: '',
   tags: '', // comma separated, as typed
 });
 
-// The same rules as the server
-// Decision and rationale are required for a new record, but not when editing: records
-// created through the API can lack them, and that shouldn't block an unrelated edit
-const validate = (form, isNew) => {
+// Only what the server needs. Which option won, and why, can be filled in later.
+const validate = (form) => {
   const errors = {};
   const length = form.title.trim().length;
   if (length < 3 || length > 120) errors.title = 'Title must be 3 to 120 characters';
@@ -33,22 +31,26 @@ const validate = (form, isNew) => {
   form.options.forEach((option, i) => {
     if (!option.name.trim()) errors[`options[${i}].name`] = 'Option name is required';
   });
-  if (isNew && !form.decision.trim()) errors.decision = 'Decision is required';
-  if (isNew && !form.rationale.trim()) errors.rationale = 'Rationale is required';
   return errors;
 };
 
 // "a\n\n b " -> ['a', 'b']
 const toLines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
 
-// Turns the form state into the shape the API expects
 const toTags = (text) => [...new Set(text.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
 
-const toBody = (form) => ({
-  ...form,
-  tags: toTags(form.tags),
-  options: form.options.map((o) => ({ name: o.name, pros: toLines(o.pros), cons: toLines(o.cons) })),
-});
+// Turns the form state into the shape the API expects
+const toBody = (form, legacyDecision) => {
+  const picked = form.options.find((o) => o.key === form.chosen);
+  return {
+    title: form.title,
+    context: form.context,
+    options: form.options.map((o) => ({ name: o.name, pros: toLines(o.pros), cons: toLines(o.cons) })),
+    decision: form.chosen === 'legacy' ? legacyDecision : picked?.name.trim() ?? '',
+    rationale: form.rationale,
+    tags: toTags(form.tags),
+  };
+};
 
 // Used for both create (/decisions/new) and edit (/decisions/:id/edit)
 export default function DecisionForm() {
@@ -63,7 +65,6 @@ export default function DecisionForm() {
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('proposed');
   const [picked, setPicked] = useState([]); // ids of the decisions this one is linked to
   const [known, setKnown] = useState({}); // id -> { title, adrNumber }, for everything shown
   const [found, setFound] = useState([]); // search results for the Links box
@@ -97,11 +98,14 @@ export default function DecisionForm() {
         setOriginal(d);
         setPicked(d.related.map((link) => link._id));
         setKnown((k) => ({ ...k, ...Object.fromEntries(d.related.map((link) => [link._id, link])) }));
+        const options = d.options.map(newOption);
+        // Which option was picked. Older free text that matches no option is kept as it is.
+        const match = options.find((o) => o.name.trim().toLowerCase() === d.decision.trim().toLowerCase());
         setForm({
           title: d.title,
           context: d.context,
-          options: d.options.map(newOption),
-          decision: d.decision,
+          options,
+          chosen: match?.key ?? (d.decision ? 'legacy' : ''),
           rationale: d.rationale,
           tags: d.tags.join(', '),
         });
@@ -121,7 +125,7 @@ export default function DecisionForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const found = locked ? {} : validate(form, !id);
+    const found = locked ? {} : validate(form);
     setErrors(found);
     setFormError('');
     if (Object.keys(found).length > 0) {
@@ -133,11 +137,10 @@ export default function DecisionForm() {
     try {
       let saved;
       if (!id) saved = await createDecision(toBody(form));
-      else saved = await updateDecision(id, locked ? { tags: toTags(form.tags) } : toBody(form));
-      // Status and links have their own routes. The decision is already saved if one fails,
+      else saved = await updateDecision(id, locked ? { tags: toTags(form.tags) } : toBody(form, original.decision));
+      // Links have their own routes. The decision is already saved if one fails,
       // so report it and still leave the form, or a second Submit would create a duplicate.
       try {
-        if (!id && status === 'accepted') await changeStatus(saved._id, 'accepted');
         // Add the new links and remove the ones that were unticked
         const before = (original?.related ?? []).map((link) => link._id);
         for (const other of picked.filter((x) => !before.includes(x))) await relateDecision(saved._id, other);
@@ -156,7 +159,6 @@ export default function DecisionForm() {
 
   const cancelTo = id ? `/decisions/${id}` : '/';
 
-  const isAdmin = user.role === 'admin';
   // Ticked decisions first, then search results that aren't ticked yet
   const options = [
     ...picked.map((pid) => ({ _id: pid, ...known[pid] })),
@@ -165,15 +167,21 @@ export default function DecisionForm() {
   const number = id ? adr(original.adrNumber) : nextNumber && adr(nextNumber);
   const fieldError = (name) =>
     errors[name] && <span className={ERROR_TEXT} role="alert">{errors[name]}</span>;
-  const label = (icon, text) => (
+  const label = (icon, text, hint) => (
     <span className={FIELD_LABEL}>
       <Icon name={icon} className="text-[14px]" />
       {text}
+      {hint && <span className="font-body text-light-on-surface-variant"> {hint}</span>}
     </span>
   );
+  // The choices for "Which one did you pick?": the options typed above that have a name
+  const choices = [
+    ...form.options.filter((o) => o.name.trim()).map((o) => ({ value: o.key, text: o.name.trim() })),
+    ...(form.chosen === 'legacy' ? [{ value: 'legacy', text: `${original.decision} (as written before)` }] : []),
+  ];
 
   return (
-    <>
+    <div className="w-full max-w-[720px] mx-auto flex flex-col gap-gutter-xl">
       <div>
         <Link to={cancelTo} className="inline-flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
           <Icon name="arrow_back" className="text-[18px]" />
@@ -186,69 +194,60 @@ export default function DecisionForm() {
         <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">{id ? 'Edit decision' : 'New decision'}</h1>
       </section>
 
-      <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
-        <div className="lg:col-span-8 flex flex-col gap-gutter-xl">
-          {locked && <p className={FEEDBACK}>This decision is superseded. Only its tags can change.</p>}
+      <form onSubmit={handleSubmit} noValidate className={PANEL}>
+        {locked && <p className={FEEDBACK}>This decision is superseded. Only its tags can change.</p>}
 
-          <section className={PANEL}>
-            <label className="flex flex-col gap-gutter-xs">
-              {label('title', 'Title')}
-              <input type="text" required disabled={locked} value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Why we chose..." className={`${INPUT} transition-colors duration-state-change`} />
-              {fieldError('title')}
-            </label>
-            <label className="flex flex-col gap-gutter-xs">
-              {label('subject', 'Context')}
-              <textarea rows="3" required disabled={locked} value={form.context} onChange={(e) => setField('context', e.target.value)} placeholder="Problem & constraints..." className={`${INPUT} transition-colors duration-state-change`} />
-              {fieldError('context')}
-            </label>
-          </section>
+        <label className="flex flex-col gap-gutter-xs">
+          {label('title', 'Title')}
+          <input type="text" disabled={locked} value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Why we chose..." className={INPUT} />
+          {fieldError('title')}
+        </label>
 
-          <OptionRows
-            options={form.options}
-            errors={errors}
-            disabled={locked}
-            onChange={(options) => {
-              // Errors are keyed by row number, so they are wrong once rows are added or removed
-              if (options.length !== form.options.length) setErrors({});
-              setField('options', options);
-            }}
-          />
+        <label className="flex flex-col gap-gutter-xs">
+          {label('subject', 'Context', '(what problem are you solving?)')}
+          <textarea rows="3" disabled={locked} value={form.context} onChange={(e) => setField('context', e.target.value)} placeholder="The problem and any limits" className={INPUT} />
+          {fieldError('context')}
+        </label>
 
-          <section className={PANEL}>
-            <label className="flex flex-col gap-gutter-xs">
-              {label('check_box', 'Decision')}
-              <input type="text" required={!id} disabled={locked} value={form.decision} onChange={(e) => setField('decision', e.target.value)} placeholder="Chosen option" className={INPUT} />
-              {fieldError('decision')}
-            </label>
-            <label className="flex flex-col gap-gutter-xs">
-              {label('lightbulb', 'Rationale')}
-              <textarea rows="3" required={!id} disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this won..." className={INPUT} />
-              {fieldError('rationale')}
-            </label>
-          </section>
-        </div>
+        <OptionRows
+          options={form.options}
+          errors={errors}
+          disabled={locked}
+          onChange={(next) => {
+            // Errors are keyed by row number, so they are wrong once rows are added or removed
+            if (next.length !== form.options.length) setErrors({});
+            // If the picked option was removed, go back to "not decided yet"
+            const stillThere = form.chosen === 'legacy' || next.some((o) => o.key === form.chosen);
+            setForm((current) => ({ ...current, options: next, chosen: stillThere ? current.chosen : '' }));
+          }}
+        />
 
-        <aside className="lg:col-span-4 flex flex-col gap-gutter-lg">
-          <div className={PANEL}>
-            <div className="flex flex-col gap-gutter-xs">
-              {label('flag', 'Status')}
-              {/* Status of an existing decision is changed on its own page */}
-              <select aria-label="Status" disabled={Boolean(id)} value={original?.status ?? status} onChange={(e) => setStatus(e.target.value)} className={INPUT}>
-                <option value="proposed">Proposed</option>
-                <option value="accepted" disabled={!isAdmin}>{isAdmin ? 'Accepted' : 'Accepted (Admin)'}</option>
-                {id && <option value="rejected">Rejected</option>}
-                {id && <option value="superseded">Superseded</option>}
-              </select>
-            </div>
+        <label className="flex flex-col gap-gutter-xs">
+          {label('check_box', 'Decision', '(optional, you can fill this in later)')}
+          <select disabled={locked} value={form.chosen} onChange={(e) => setField('chosen', e.target.value === 'legacy' ? 'legacy' : e.target.value === '' ? '' : Number(e.target.value))} aria-label="Which option did you pick?" className={INPUT}>
+            <option value="">Not decided yet</option>
+            {choices.map((c) => (
+              <option key={c.value} value={c.value}>{c.text}</option>
+            ))}
+          </select>
+        </label>
 
+        <label className="flex flex-col gap-gutter-xs">
+          {label('lightbulb', 'Rationale', '(optional)')}
+          <textarea rows="2" disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this one?" className={INPUT} />
+        </label>
+
+        <details open={Boolean(form.tags) || picked.length > 0}>
+          <summary className="cursor-pointer font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Tags and links (optional)</summary>
+          <div className="flex flex-col gap-gutter-lg pt-gutter-md">
             <label className="flex flex-col gap-gutter-xs">
-              {label('sell', 'Tags')}
-              <input type="text" value={form.tags} onChange={(e) => setField('tags', e.target.value)} placeholder="tag1, tag2" className="w-full px-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface border-0 rounded font-mono text-mono-sm focus:ring-2 focus:ring-accent" />
+              {label('sell', 'Tags', '(separate with commas)')}
+              <input type="text" value={form.tags} onChange={(e) => setField('tags', e.target.value)} placeholder="database, backend" className="w-full px-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border-0 rounded font-mono text-mono-sm focus:ring-2 focus:ring-accent" />
               {fieldError('tags')}
             </label>
 
             <div className="flex flex-col gap-gutter-sm">
-              {label('link', 'Links')}
+              {label('link', 'Related decisions')}
               <input type="search" value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} placeholder="Search decisions to link..." aria-label="Search decisions to link" className={INPUT} />
               {options.length === 0 && <span className="font-mono text-mono-sm text-light-on-surface-variant">No decisions found.</span>}
               {options.map((d) => (
@@ -263,22 +262,22 @@ export default function DecisionForm() {
                 </label>
               ))}
             </div>
-
-            <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
-              <button type="submit" disabled={busy} className={BTN_PRIMARY}>
-                <Icon name="send" className="text-[18px]" />
-                <span className="font-label text-label-lg">{busy ? 'Saving…' : isAdmin ? 'Publish' : 'Submit'}</span>
-              </button>
-              <Link to={cancelTo} className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm bg-light-surface-container text-light-on-surface rounded font-label text-label-lg hover:bg-light-surface-container-highest transition-colors duration-state-change">
-                <Icon name="close" className="text-[18px]" />
-                <span>Cancel</span>
-              </Link>
-            </div>
-
-            {formError && <p className="font-mono text-mono-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-sm" role="alert">{formError}</p>}
           </div>
-        </aside>
+        </details>
+
+        {formError && <p className="font-mono text-mono-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-sm" role="alert">{formError}</p>}
+
+        <div className="flex flex-col sm:flex-row gap-gutter-sm">
+          <button type="submit" disabled={busy} className={`${BTN_PRIMARY} sm:w-auto sm:flex-1`}>
+            <Icon name="send" className="text-[18px]" />
+            <span className="font-label text-label-lg">{busy ? 'Saving…' : id ? 'Save changes' : 'Save decision'}</span>
+          </button>
+          <Link to={cancelTo} className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm bg-light-surface-container text-light-on-surface rounded font-label text-label-lg hover:bg-light-surface-container-highest transition-colors duration-state-change">
+            <Icon name="close" className="text-[18px]" />
+            <span>Cancel</span>
+          </Link>
+        </div>
       </form>
-    </>
+    </div>
   );
 }
