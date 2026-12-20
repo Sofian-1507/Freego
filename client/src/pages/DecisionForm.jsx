@@ -10,6 +10,7 @@ import {
   createDecision, getDecision, getStats, listDecisions, relateDecision, unrelateDecision, updateDecision,
 } from '../services/decisions';
 import { adr } from '../utils/adr';
+import { LIMITS } from '../utils/limits';
 import { canModify } from '../utils/permissions';
 
 const emptyForm = () => ({
@@ -21,16 +22,34 @@ const emptyForm = () => ({
   tags: '', // comma separated, as typed
 });
 
-// Only what the server needs. Which option won, and why, can be filled in later.
+// The same rules as the server (server/src/middleware/decisionValidators.js), so a mistake
+// shows before anything is sent. Which option won, and why, can be filled in later.
 const validate = (form) => {
   const errors = {};
   const length = form.title.trim().length;
-  if (length < 3 || length > 120) errors.title = 'Title must be 3 to 120 characters';
+  if (length < LIMITS.TITLE_MIN || length > LIMITS.TITLE_MAX) {
+    errors.title = `Title must be ${LIMITS.TITLE_MIN} to ${LIMITS.TITLE_MAX} characters`;
+  }
   if (!form.context.trim()) errors.context = 'Context is required';
-  if (form.options.length < 2) errors.options = 'At least 2 options are required';
+  else if (form.context.trim().length > LIMITS.CONTEXT_MAX) errors.context = `Context must be at most ${LIMITS.CONTEXT_MAX} characters`;
+  if (form.rationale.trim().length > LIMITS.RATIONALE_MAX) errors.rationale = `Rationale must be at most ${LIMITS.RATIONALE_MAX} characters`;
+
+  if (form.options.length < LIMITS.OPTIONS_MIN) errors.options = `At least ${LIMITS.OPTIONS_MIN} options are required`;
+  else if (form.options.length > LIMITS.OPTIONS_MAX) errors.options = `At most ${LIMITS.OPTIONS_MAX} options are allowed`;
   form.options.forEach((option, i) => {
-    if (!option.name.trim()) errors[`options[${i}].name`] = 'Option name is required';
+    const name = option.name.trim();
+    if (!name) errors[`options[${i}].name`] = 'Option name is required';
+    else if (name.length > LIMITS.OPTION_NAME_MAX) errors[`options[${i}].name`] = `Option name must be at most ${LIMITS.OPTION_NAME_MAX} characters`;
+    for (const [key, label] of [['pros', 'pros'], ['cons', 'cons']]) {
+      const lines = toLines(option[key]);
+      if (lines.length > LIMITS.POINTS_MAX) errors[`options[${i}].${key}`] = `At most ${LIMITS.POINTS_MAX} ${label} per option`;
+      else if (lines.some((line) => line.length > LIMITS.POINT_MAX)) errors[`options[${i}].${key}`] = `Each line must be at most ${LIMITS.POINT_MAX} characters`;
+    }
   });
+
+  const tags = toTags(form.tags);
+  if (tags.length > LIMITS.TAGS_MAX) errors.tags = `At most ${LIMITS.TAGS_MAX} tags`;
+  else if (tags.some((tag) => tag.length > LIMITS.TAG_MAX)) errors.tags = `Each tag must be at most ${LIMITS.TAG_MAX} characters`;
   return errors;
 };
 
@@ -205,13 +224,13 @@ export default function DecisionForm() {
 
         <label className="flex flex-col gap-gutter-xs">
           {label('title', 'Title')}
-          <input type="text" disabled={locked} value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Why we chose..." className={INPUT} />
+          <input type="text" maxLength={LIMITS.TITLE_MAX} disabled={locked} value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Why we chose..." className={INPUT} />
           {fieldError('title')}
         </label>
 
         <label className="flex flex-col gap-gutter-xs">
           {label('subject', 'Context', '(what problem are you solving?)')}
-          <textarea rows="3" disabled={locked} value={form.context} onChange={(e) => setField('context', e.target.value)} placeholder="The problem and any limits" className={INPUT} />
+          <textarea rows="3" maxLength={LIMITS.CONTEXT_MAX} disabled={locked} value={form.context} onChange={(e) => setField('context', e.target.value)} placeholder="The problem and any limits" className={INPUT} />
           {fieldError('context')}
         </label>
 
@@ -240,7 +259,8 @@ export default function DecisionForm() {
 
         <label className="flex flex-col gap-gutter-xs">
           {label('lightbulb', 'Rationale', '(optional)')}
-          <textarea rows="2" disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this one?" className={INPUT} />
+          <textarea rows="2" maxLength={LIMITS.RATIONALE_MAX} disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this one?" className={INPUT} />
+          {fieldError('rationale')}
         </label>
 
         <details open={Boolean(form.tags) || picked.length > 0}>
@@ -254,7 +274,7 @@ export default function DecisionForm() {
 
             <div className="flex flex-col gap-gutter-sm">
               {label('link', 'Related decisions')}
-              <input type="search" value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} placeholder="Search decisions to link..." aria-label="Search decisions to link" className={INPUT} />
+              <input type="search" maxLength={LIMITS.SEARCH_MAX} value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} placeholder="Search decisions to link..." aria-label="Search decisions to link" className={INPUT} />
               {options.length === 0 && <span className="font-mono text-mono-sm text-light-on-surface-variant">No decisions found.</span>}
               {options.map((d) => (
                 <label key={d._id} className="flex items-center gap-gutter-sm p-gutter-sm bg-light-surface-container rounded cursor-pointer">

@@ -1,3 +1,4 @@
+import { LIMITS } from '../utils/limits';
 import { ERROR_TEXT, Icon, INPUT } from './ui';
 
 // React needs a stable key per row. Using the index would mix rows up after a removal.
@@ -28,6 +29,7 @@ export default function OptionRows({ options, errors, disabled, onChange }) {
             <span className="font-mono text-mono-sm text-light-on-surface-variant w-5">{index + 1}</span>
             <input
               disabled={disabled}
+              maxLength={LIMITS.OPTION_NAME_MAX}
               value={option.name}
               onChange={(e) => updateRow(option.key, 'name', e.target.value)}
               placeholder={index === 0 ? 'First option' : index === 1 ? 'Second option' : 'Another option'}
@@ -49,14 +51,20 @@ export default function OptionRows({ options, errors, disabled, onChange }) {
               <textarea rows="2" disabled={disabled} value={option.pros} onChange={(e) => updateRow(option.key, 'pros', e.target.value)} placeholder="Pros, one per line" aria-label={`Option ${index + 1} pros`} className={INPUT} />
               <textarea rows="2" disabled={disabled} value={option.cons} onChange={(e) => updateRow(option.key, 'cons', e.target.value)} placeholder="Cons, one per line" aria-label={`Option ${index + 1} cons`} className={INPUT} />
             </div>
+            {['pros', 'cons'].map((key) => errors[`options[${index}].${key}`] && (
+              <span key={key} className={`${ERROR_TEXT} block pt-gutter-xs`} role="alert">{errors[`options[${index}].${key}`]}</span>
+            ))}
           </details>
         </div>
       ))}
 
-      <button type="button" disabled={disabled} onClick={() => onChange([...options, newOption()])} className="self-start inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs bg-light-surface-container-highest text-light-on-surface rounded font-label text-label-sm hover:bg-light-surface-dim transition-colors duration-state-change">
+      <button type="button" disabled={disabled || options.length >= LIMITS.OPTIONS_MAX} onClick={() => onChange([...options, newOption()])} className="self-start inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs bg-light-surface-container-highest text-light-on-surface rounded font-label text-label-sm hover:bg-light-surface-dim transition-colors duration-state-change">
         <Icon name="add" className="text-[16px]" />
         <span>Add option</span>
       </button>
+      {options.length >= LIMITS.OPTIONS_MAX && (
+        <span className="font-mono text-mono-sm text-light-on-surface-variant">At most {LIMITS.OPTIONS_MAX} options.</span>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 const { body, param, query } = require('express-validator');
 const { STATUSES } = require('../utils/statusRules');
+const L = require('../utils/limits');
 
 const idRule = param('id').isMongoId().withMessage('Invalid decision id');
 
@@ -12,20 +13,43 @@ const decisionFields = (isUpdate) => {
 
   return [
     requiredText(field('title'), 'Title is required')
-      .isLength({ min: 3, max: 120 })
-      .withMessage('Title must be 3 to 120 characters'),
-    requiredText(field('context'), 'Context is required'),
-    field('options').isArray({ min: 2 }).withMessage('At least 2 options are required'),
+      .isLength({ min: L.TITLE_MIN, max: L.TITLE_MAX })
+      .withMessage(`Title must be ${L.TITLE_MIN} to ${L.TITLE_MAX} characters`),
+    requiredText(field('context'), 'Context is required')
+      .isLength({ max: L.CONTEXT_MAX })
+      .withMessage(`Context must be at most ${L.CONTEXT_MAX} characters`),
+    field('options')
+      .isArray({ min: L.OPTIONS_MIN }).withMessage(`At least ${L.OPTIONS_MIN} options are required`).bail()
+      .isArray({ max: L.OPTIONS_MAX }).withMessage(`At most ${L.OPTIONS_MAX} options are allowed`),
     // "*" means every item in the array
-    requiredText(body('options.*.name'), 'Option name is required'),
-    body('options.*.pros').optional().isArray().withMessage('pros must be a list'),
-    body('options.*.pros.*').isString().withMessage('Each pro must be text'),
-    body('options.*.cons').optional().isArray().withMessage('cons must be a list'),
-    body('options.*.cons.*').isString().withMessage('Each con must be text'),
-    body('decision').optional().isString().withMessage('decision must be text'),
-    body('rationale').optional().isString().withMessage('rationale must be text'),
-    body('tags').optional().isArray().withMessage('tags must be a list'),
-    requiredText(body('tags.*'), 'Each tag must be non-empty text'),
+    requiredText(body('options.*.name'), 'Option name is required')
+      .isLength({ max: L.OPTION_NAME_MAX })
+      .withMessage(`Option name must be at most ${L.OPTION_NAME_MAX} characters`),
+    ...['pros', 'cons'].flatMap((list) => [
+      body(`options.*.${list}`)
+        .optional()
+        .isArray({ max: L.POINTS_MAX })
+        .withMessage(`${list} must be a list of at most ${L.POINTS_MAX} items`),
+      body(`options.*.${list}.*`)
+        .isString().withMessage(`Each ${list.slice(0, 3)} must be text`).bail()
+        .isLength({ max: L.POINT_MAX })
+        .withMessage(`Each ${list.slice(0, 3)} must be at most ${L.POINT_MAX} characters`),
+    ]),
+    body('decision')
+      .optional()
+      .isString().withMessage('decision must be text').bail()
+      .isLength({ max: L.DECISION_MAX }).withMessage(`decision must be at most ${L.DECISION_MAX} characters`),
+    body('rationale')
+      .optional()
+      .isString().withMessage('rationale must be text').bail()
+      .isLength({ max: L.RATIONALE_MAX }).withMessage(`rationale must be at most ${L.RATIONALE_MAX} characters`),
+    body('tags')
+      .optional()
+      .isArray({ max: L.TAGS_MAX })
+      .withMessage(`tags must be a list of at most ${L.TAGS_MAX}`),
+    requiredText(body('tags.*'), 'Each tag must be non-empty text')
+      .isLength({ max: L.TAG_MAX })
+      .withMessage(`Each tag must be at most ${L.TAG_MAX} characters`),
   ];
 };
 

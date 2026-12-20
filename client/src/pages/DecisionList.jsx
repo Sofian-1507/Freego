@@ -10,6 +10,7 @@ import { changeStatus, deleteDecision, getStats, listDecisions } from '../servic
 import { adr } from '../utils/adr';
 import { formatDate } from '../utils/format';
 import { canAccept, canDelete, canModify } from '../utils/permissions';
+import { LIMITS } from '../utils/limits';
 
 const FILTERS = [
   ['all', 'apps', 'All'],
@@ -120,7 +121,7 @@ export default function DecisionList() {
             <span className="sr-only font-label text-label-sm">Search decisions</span>
             <div className="relative flex items-center">
               <Icon name="search" className="text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none" />
-              <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title, tag, author..." className="w-full pl-10 pr-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border-0 rounded font-body text-body-md focus:ring-2 focus:ring-accent transition-colors duration-state-change" />
+              <input type="search" maxLength={LIMITS.SEARCH_MAX} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title, tag, author..." className="w-full pl-10 pr-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border-0 rounded font-body text-body-md focus:ring-2 focus:ring-accent transition-colors duration-state-change" />
             </div>
           </label>
         </div>

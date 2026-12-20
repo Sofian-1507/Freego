@@ -4,6 +4,7 @@ import useDebounce from '../hooks/useDebounce';
 import { listDecisions } from '../services/decisions';
 import { adr } from '../utils/adr';
 import { ERROR_TEXT, INPUT } from './ui';
+import { LIMITS } from '../utils/limits';
 
 const SMALL = 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change disabled:opacity-50';
 const QUIET = `${SMALL} bg-light-surface-container-highest text-light-on-surface hover:bg-light-surface-dim`;
@@ -37,7 +38,7 @@ export default function SupersedePanel({ decision, onConfirm, onCancel, onMark }
 
   return (
     <div className="flex flex-col gap-gutter-sm">
-      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search accepted decisions..." aria-label="Search replacement decisions" className={INPUT} />
+      <input type="search" maxLength={LIMITS.SEARCH_MAX} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search accepted decisions..." aria-label="Search replacement decisions" className={INPUT} />
       {choices.length === 0 ? (
         <p className="font-body text-body-md text-light-on-surface-variant">No accepted decision is available as a replacement.</p>
       ) : (
