@@ -8,12 +8,13 @@ process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
 const mongoose = require('mongoose');
 const User = require('../src/models/User');
 const Decision = require('../src/models/Decision');
+const Counter = require('../src/models/Counter');
 
 // The tests delete data, so they only ever touch a database whose name ends in "_test"
 const isTestDatabase = () =>
   mongoose.connection.readyState === 1 && mongoose.connection.name.endsWith('_test');
 
-const emptyDatabase = () => Promise.all([User.deleteMany({}), Decision.deleteMany({})]);
+const emptyDatabase = () => Promise.all([User.deleteMany({}), Decision.deleteMany({}), Counter.deleteMany({})]);
 
 beforeAll(async () => {
   if (!process.env.MONGO_URI_TEST) {

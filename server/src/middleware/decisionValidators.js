@@ -36,7 +36,7 @@ const optionalQuery = (name) =>
     .isString().withMessage(`${name} must be a single value`).bail();
 
 const listRules = [
-  optionalQuery('q'),
+  optionalQuery('q').isLength({ max: 100 }).withMessage('q must be at most 100 characters'),
   optionalQuery('tag'),
   optionalQuery('status').isIn(STATUSES).withMessage(`status must be one of: ${STATUSES.join(', ')}`),
   optionalQuery('author').isMongoId().withMessage('author must be a user id'),
@@ -58,7 +58,13 @@ const statusRules = [
     .isIn(STATUSES).withMessage(`status must be one of: ${STATUSES.join(', ')}`),
 ];
 
+const unrelateRules = [
+  idRule,
+  param('otherDecisionId').isMongoId().withMessage('otherDecisionId must be a valid id'),
+];
+
 module.exports = {
+  unrelateRules,
   statusRules,
   supersedeRules: [idRule, bodyId('newDecisionId')],
   relateRules: [idRule, bodyId('otherDecisionId')],

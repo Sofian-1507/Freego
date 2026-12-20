@@ -23,6 +23,12 @@ describe('search and filters', () => {
     ['a status', () => ({ status: 'accepted' }), ['Apple']],
     ['an author', () => ({ author: ben.id }), ['Cherry']],
     ['two filters together', () => ({ tag: 'frontend', author: asha.id }), ['Apple']],
+    ['part of a word', () => ({ q: 'cher' }), ['Cherry']],
+    ['a word in a tag', () => ({ q: 'redis' }), ['banana']],
+    ['the author name', () => ({ q: 'BEN' }), ['Cherry']],
+    ['an ADR number with a prefix', () => ({ q: 'ADR-2' }), ['Apple']],
+    ['an ADR number with zeros', () => ({ q: '003' }), ['Cherry']],
+    ['regular expression characters, as plain text', () => ({ q: 'a.*' }), []],
     ['a word that matches nothing', () => ({ q: 'kubernetes' }), []],
   ])('filters by %s', async (_, query, expected) => {
     const res = await list(query());
@@ -68,7 +74,7 @@ describe('pagination', () => {
     await list({ limit: 50 }).expect(200);
   });
 
-  test.each([{ limit: 51 }, { limit: 0 }, { page: 0 }, { sort: 'random' }, { status: 'done' }])(
+  test.each([{ limit: 51 }, { limit: 0 }, { page: 0 }, { sort: 'random' }, { status: 'done' }, { q: 'x'.repeat(101) }])(
     'returns 400 for %o',
     async (query) => {
       await list(query).expect(400);

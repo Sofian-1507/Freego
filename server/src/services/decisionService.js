@@ -83,4 +83,13 @@ const relateDecisions = async (decision, otherDecisionId) => {
   await Decision.updateOne({ _id: other._id }, { $addToSet: { related: decision._id } });
 };
 
-module.exports = { findDecision, deleteDecision, supersedeDecision, relateDecisions };
+const unrelateDecisions = async (decision, otherDecisionId) => {
+  if (!decision.related.some((id) => id.equals(otherDecisionId))) {
+    throw new ApiError(404, 'These decisions are not related');
+  }
+  // Both sides, so the link is gone from both decisions
+  await Decision.updateOne({ _id: decision._id }, { $pull: { related: otherDecisionId } });
+  await Decision.updateOne({ _id: otherDecisionId }, { $pull: { related: decision._id } });
+};
+
+module.exports = { findDecision, deleteDecision, supersedeDecision, relateDecisions, unrelateDecisions };

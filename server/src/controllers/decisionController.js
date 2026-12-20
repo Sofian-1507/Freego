@@ -1,16 +1,22 @@
+const Counter = require('../models/Counter');
 const Decision = require('../models/Decision');
+const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const { assertAuthorOrAdmin } = require('../utils/permissions');
-const { assertStatusChange } = require('../utils/statusRules');
+const { STATUSES, assertStatusChange } = require('../utils/statusRules');
 const {
   findDecision,
   deleteDecision,
   supersedeDecision,
   relateDecisions,
+  unrelateDecisions,
 } = require('../services/decisionService');
 
 const MAIN_FIELDS = ['title', 'context', 'options', 'decision', 'rationale']; // frozen once superseded
 const EDITABLE_FIELDS = [...MAIN_FIELDS, 'tags'];
+
+// Turns what a user typed into plain text for a regular expression
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const SORTS = {
   newest: { createdAt: -1, _id: -1 }, // _id breaks ties, so pages never overlap
@@ -23,13 +29,21 @@ const pickEditable = (data = {}) =>
   Object.fromEntries(EDITABLE_FIELDS.filter((f) => data[f] !== undefined).map((f) => [f, data[f]]));
 
 const createDecision = async (req, res) => {
-  const decision = await Decision.create({ ...pickEditable(req.body), author: req.user._id });
+  const adrNumber = await Counter.next('decision');
+  const decision = await Decision.create({ ...pickEditable(req.body), author: req.user._id, adrNumber });
   res.status(201).json({ success: true, data: decision });
 };
 
 const getDecision = async (req, res) => {
   const decision = await findDecision(req.params.id);
-  await decision.populate('author', 'name'); // swaps the author id for { _id, name }
+  await decision.populate([
+    { path: 'author', select: 'name' }, // swaps the author id for { _id, name }
+    { path: 'reviewer', select: 'name' },
+    // Linked decisions come with what a link needs to show, so the client needs no extra requests
+    { path: 'supersedes', select: 'title status adrNumber' },
+    { path: 'supersededBy', select: 'title status adrNumber' },
+    { path: 'related', select: 'title status adrNumber' },
+  ]);
   res.json({ success: true, data: decision });
 };
 
@@ -61,7 +75,18 @@ const listDecisions = async (req, res) => {
   const limit = Number(req.query.limit) || 10;
 
   const filter = {};
-  if (q) filter.$text = { $search: q }; // matches whole words, using the text index
+  if (q?.trim()) {
+    // Part of a word is enough: "mongo" finds "MongoDB". Matches the title, context, tags,
+    // an ADR number ("ADR-7", "007" or "7") or the author's name.
+    const text = q.trim();
+    const pattern = new RegExp(escapeRegex(text), 'i');
+    const or = [{ title: pattern }, { context: pattern }, { tags: pattern }];
+    const adr = text.match(/^(?:adr-?)?(\d{1,9})$/i);
+    if (adr) or.push({ adrNumber: Number(adr[1]) });
+    const authors = await User.find({ name: pattern }).distinct('_id');
+    if (authors.length > 0) or.push({ author: { $in: authors } });
+    filter.$or = or;
+  }
   if (status) filter.status = status;
   if (tag) filter.tags = tag.trim().toLowerCase();
   if (author) filter.author = author;
@@ -85,6 +110,11 @@ const changeStatus = async (req, res) => {
   assertStatusChange(decision, req.body.status, req.user);
 
   decision.status = req.body.status;
+  // Accepting or rejecting is a review. Superseding is not, so it keeps the earlier reviewer.
+  if (['accepted', 'rejected'].includes(decision.status)) {
+    decision.reviewer = req.user._id;
+    decision.reviewedAt = new Date();
+  }
   await decision.save();
   res.json({ success: true, data: decision });
 };
@@ -103,7 +133,28 @@ const relate = async (req, res) => {
   res.json({ success: true, data: await findDecision(req.params.id) }); // re-read the new links
 };
 
+// Counts for the page footer, and the number the next decision will get
+const stats = async (req, res) => {
+  const [groups, counter] = await Promise.all([
+    Decision.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Counter.findById('decision'),
+  ]);
+  const byStatus = Object.fromEntries(STATUSES.map((status) => [status, 0]));
+  for (const { _id, count } of groups) byStatus[_id] = count;
+  const total = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
+  res.json({ success: true, data: { total, byStatus, nextAdrNumber: (counter?.seq ?? 0) + 1 } });
+};
+
+const unrelate = async (req, res) => {
+  const decision = await findDecision(req.params.id);
+  assertAuthorOrAdmin(decision, req.user);
+  await unrelateDecisions(decision, req.params.otherDecisionId);
+  res.json({ success: true, data: await findDecision(req.params.id) });
+};
+
 module.exports = {
+  stats,
+  unrelate,
   changeStatus,
   supersede,
   relate,
