@@ -22,7 +22,9 @@ const emptyForm = () => ({
 });
 
 // The same rules as the server
-const validate = (form) => {
+// Decision and rationale are required for a new record, but not when editing: records
+// created through the API can lack them, and that shouldn't block an unrelated edit
+const validate = (form, isNew) => {
   const errors = {};
   const length = form.title.trim().length;
   if (length < 3 || length > 120) errors.title = 'Title must be 3 to 120 characters';
@@ -31,8 +33,8 @@ const validate = (form) => {
   form.options.forEach((option, i) => {
     if (!option.name.trim()) errors[`options[${i}].name`] = 'Option name is required';
   });
-  if (!form.decision.trim()) errors.decision = 'Decision is required';
-  if (!form.rationale.trim()) errors.rationale = 'Rationale is required';
+  if (isNew && !form.decision.trim()) errors.decision = 'Decision is required';
+  if (isNew && !form.rationale.trim()) errors.rationale = 'Rationale is required';
   return errors;
 };
 
@@ -119,7 +121,7 @@ export default function DecisionForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const found = locked ? {} : validate(form);
+    const found = locked ? {} : validate(form, !id);
     setErrors(found);
     setFormError('');
     if (Object.keys(found).length > 0) {
@@ -215,12 +217,12 @@ export default function DecisionForm() {
           <section className={PANEL}>
             <label className="flex flex-col gap-gutter-xs">
               {label('check_box', 'Decision')}
-              <input type="text" required disabled={locked} value={form.decision} onChange={(e) => setField('decision', e.target.value)} placeholder="Chosen option" className={INPUT} />
+              <input type="text" required={!id} disabled={locked} value={form.decision} onChange={(e) => setField('decision', e.target.value)} placeholder="Chosen option" className={INPUT} />
               {fieldError('decision')}
             </label>
             <label className="flex flex-col gap-gutter-xs">
               {label('lightbulb', 'Rationale')}
-              <textarea rows="3" required disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this won..." className={INPUT} />
+              <textarea rows="3" required={!id} disabled={locked} value={form.rationale} onChange={(e) => setField('rationale', e.target.value)} placeholder="Why this won..." className={INPUT} />
               {fieldError('rationale')}
             </label>
           </section>
