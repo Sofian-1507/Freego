@@ -12,7 +12,8 @@ const {
   unrelateDecisions,
 } = require('../services/decisionService');
 
-const MAIN_FIELDS = ['title', 'context', 'options', 'decision', 'rationale']; // frozen once superseded
+const MAIN_FIELDS = ['title', 'context', 'options', 'decision', 'rationale']; // frozen once accepted or superseded
+const FROZEN_STATUSES = ['accepted', 'superseded']; // only the tags can change after these
 const EDITABLE_FIELDS = [...MAIN_FIELDS, 'tags'];
 
 // Turns what a user typed into plain text for a regular expression
@@ -53,8 +54,9 @@ const updateDecision = async (req, res) => {
 
   const updates = pickEditable(req.body);
   const locked = MAIN_FIELDS.filter((f) => f in updates);
-  if (decision.status === 'superseded' && locked.length > 0) {
-    throw new ApiError(400, `A superseded decision cannot change: ${locked.join(', ')}`);
+  // An accepted decision is what the team agreed to. To change it, supersede it with a new one.
+  if (FROZEN_STATUSES.includes(decision.status) && locked.length > 0) {
+    throw new ApiError(400, `An ${decision.status} decision cannot change: ${locked.join(', ')}`);
   }
 
   decision.set(updates);

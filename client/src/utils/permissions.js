@@ -15,6 +15,9 @@ export const canReject = (decision, user) =>
 export const canSupersede = (decision, user) =>
   decision.status === 'accepted' && canModify(decision, user);
 
-// The server refuses to delete a decision that is part of a supersede chain
+// The server refuses to delete an accepted or superseded decision, or one in a supersede chain
 export const canDelete = (decision, user) =>
-  canModify(decision, user) && !decision.supersedes && !decision.supersededBy;
+  canModify(decision, user) &&
+  !['accepted', 'superseded'].includes(decision.status) &&
+  !decision.supersedes &&
+  !decision.supersededBy;

@@ -120,7 +120,8 @@ export default function DecisionForm() {
     return <State>Only the author or an admin can edit this decision.</State>;
   }
 
-  const locked = original?.status === 'superseded'; // only tags can change then
+  // Accepted and superseded decisions are the record, so only their tags can change
+  const locked = ['accepted', 'superseded'].includes(original?.status);
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
 
   const handleSubmit = async (e) => {
@@ -195,7 +196,12 @@ export default function DecisionForm() {
       </section>
 
       <form onSubmit={handleSubmit} noValidate className={PANEL}>
-        {locked && <p className={FEEDBACK}>This decision is superseded. Only its tags can change.</p>}
+        {locked && (
+          <p className={FEEDBACK}>
+            This decision is {original.status}. Only its tags can change.
+            {original.status === 'accepted' && ' To change anything else, supersede it with a new decision.'}
+          </p>
+        )}
 
         <label className="flex flex-col gap-gutter-xs">
           {label('title', 'Title')}

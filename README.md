@@ -9,7 +9,7 @@ DecisionLog is a web app where a team records its technical decisions. An exampl
 - Record a decision with context, options (pros and cons), the final choice, rationale and tags.
 - Status flow: proposed to accepted or rejected, then accepted to superseded.
 - Only an admin can accept a decision.
-- Only the author or an admin can edit or delete it.
+- Only the author or an admin can edit or delete it, and only until it is accepted. After that only its tags can change. To change it, supersede it with a new decision.
 - Replace an old decision with a new one. Circular chains are blocked.
 - See related decisions. Linking them is done through the API.
 - Search by title, context, tag, author or ADR number. Filter by status. Results come 10 to a page from the server.
@@ -208,7 +208,7 @@ Each task has a plan note in `.code0/tasks/`.
 
 - **What I asked:** Tests that use their own database so they can't touch real data, wiped between tests. They should cover auth, validation, permissions, status moves, supersede, search and paging.
 - **What Code0 did:** Set up Jest and Supertest and wrote the test files. The setup refuses to run unless the database name ends in `_test` (plan `6b27d5e21b66acaa64cf6fcb`).
-- **What I checked or changed:** There were about 100 tests at first and there are 143 now, after the later features. All of them pass.
+- **What I checked or changed:** There were about 100 tests at first and there are 155 now, after the later features. All of them pass.
 
 ### Task 4: The React client
 

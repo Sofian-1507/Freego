@@ -128,3 +128,58 @@ describe('a superseded decision', () => {
     await update(decision._id, author, { tags: ['old'] }).expect(200);
   });
 });
+
+describe('an accepted decision', () => {
+  let decision;
+
+  beforeEach(async () => {
+    decision = await createDecision(author);
+    await forceStatus(decision, 'accepted');
+  });
+
+  test.each([
+    ['title', 'New title'],
+    ['context', 'New context'],
+    ['options', [{ name: 'A' }, { name: 'B' }]],
+    ['decision', 'New decision'],
+    ['rationale', 'New rationale'],
+  ])('returns 400 when its author changes its %s', async (field, value) => {
+    const res = await update(decision._id, author, { [field]: value });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(`An accepted decision cannot change: ${field}`);
+    expect((await Decision.findById(decision._id))[field]).not.toEqual(value);
+  });
+
+  test('returns 400 when an admin changes it too', async () => {
+    await update(decision._id, admin, { title: 'New title' }).expect(400);
+  });
+
+  test('can still have its tags changed', async () => {
+    await update(decision._id, author, { tags: ['reviewed'] }).expect(200);
+  });
+
+  test.each([
+    ['its author', () => author],
+    ['an admin', () => admin],
+  ])('returns 409 when %s deletes it', async (_, user) => {
+    const res = await remove(decision._id, user());
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('An accepted decision cannot be deleted. Supersede it instead.');
+    expect(await Decision.countDocuments()).toBe(1);
+  });
+
+  test('can no longer be deleted once superseded without a replacement', async () => {
+    await forceStatus(decision, 'superseded');
+
+    await remove(decision._id, author).expect(409);
+  });
+
+  test.each(['proposed', 'rejected'])('can still be deleted while %s', async (status) => {
+    await forceStatus(decision, status);
+
+    await remove(decision._id, author).expect(200);
+  });
+});
+

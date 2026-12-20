@@ -10,6 +10,10 @@ const findDecision = async (id) => {
 };
 
 const deleteDecision = async (decision) => {
+  // Once accepted, a decision is part of the record. It is retired by superseding it, not deleted.
+  if (['accepted', 'superseded'].includes(decision.status)) {
+    throw new ApiError(409, `An ${decision.status} decision cannot be deleted. Supersede it instead.`);
+  }
   // Deleting part of a supersede chain would leave the other end pointing at nothing
   if (decision.supersedes || decision.supersededBy) {
     throw new ApiError(409, 'Cannot delete a decision that is part of a supersede chain');
