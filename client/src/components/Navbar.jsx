@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from './ui';
+import LogoMark from './LogoMark';
 import ProfileMenu from './ProfileMenu';
 
 const navClass = ({ isActive }) =>
@@ -17,11 +18,7 @@ export default function Navbar() {
     <header className="bg-light-surface-container-low">
       <div className="max-w-[1200px] mx-auto px-gutter-md md:px-page-margin py-gutter-md flex flex-wrap items-center gap-gutter-md">
           <Link to="/" className="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent rounded">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="2" y="2" width="20" height="20" rx="2" fill="#323235" />
-              <rect x="6" y="7" width="7" height="3" fill="#FCF8F9" />
-              <rect x="6" y="13" width="12" height="4" fill="#1E40AF" />
-            </svg>
+            <LogoMark />
             <span className="font-headline text-title-md text-light-on-surface">DecisionLog</span>
           </Link>
 

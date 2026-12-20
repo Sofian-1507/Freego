@@ -1,12 +1,23 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import Field from '../components/Field';
-import TestSignIn from '../components/TestSignIn';
-import { BTN_PRIMARY, INPUT, PANEL } from '../components/ui';
+import { AUTH_LINK, AuthButton, AuthField, AuthFormError, PasswordField } from '../components/auth/AuthControls';
+import AuthLayout from '../components/auth/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import useSignupOpen from '../hooks/useSignupOpen';
 import { getErrorMessage, getFieldErrors } from '../services/api';
+import { collect, validateEmail } from '../utils/validation';
+
+// Only the email is remembered, never the password: anything stored in the browser can be read
+// by a script on the page, so a saved password would be a reusable key for whoever got it.
+const REMEMBER_KEY = 'decisionlog_remember_email';
+const savedEmail = () => {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) || '';
+  } catch {
+    return '';
+  }
+};
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -15,7 +26,8 @@ export default function Login() {
   // The whole location, so filters such as ?tag=database are kept
   const from = useLocation().state?.from || '/';
 
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState(() => ({ email: savedEmail(), password: '' }));
+  const [remember, setRemember] = useState(() => Boolean(savedEmail()));
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,16 +39,19 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault(); // stop the browser reloading the page
-    const found = {};
-    if (!form.email.trim()) found.email = 'Email is required';
-    if (!form.password) found.password = 'Password is required';
+    const found = collect({
+      email: validateEmail(form.email),
+      password: form.password ? '' : 'Password is required',
+    });
     setErrors(found);
     setFormError('');
     if (Object.keys(found).length > 0) return;
 
     setBusy(true);
     try {
-      await login(form.email, form.password);
+      if (remember) localStorage.setItem(REMEMBER_KEY, form.email.trim());
+      else localStorage.removeItem(REMEMBER_KEY);
+      await login(form.email.trim(), form.password);
       showToast('Logged in');
     } catch (error) {
       setErrors(getFieldErrors(error));
@@ -47,26 +62,64 @@ export default function Login() {
   };
 
   return (
-    <form className={`${PANEL} w-full max-w-[420px] mx-auto`} onSubmit={handleSubmit} noValidate>
-      <h1 className="font-display text-headline-lg text-light-on-surface">Log in</h1>
-      {formError && <p className="font-mono text-mono-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-sm" role="alert">{formError}</p>}
-      <Field label="Email" error={errors.email}>
-        <input className={INPUT} type="email" name="email" autoComplete="email" value={form.email} onChange={handleChange} />
-      </Field>
-      <Field label="Password" error={errors.password}>
-        <input className={INPUT} type="password" name="password" autoComplete="current-password" value={form.password} onChange={handleChange} />
-      </Field>
-      <button className={`${BTN_PRIMARY} font-label text-label-lg`} disabled={busy}>
-        {busy ? 'Logging in…' : 'Log in'}
-      </button>
-      <p className="font-body text-body-md text-light-on-surface-variant">
-        {signupOpen === false ? (
+    <AuthLayout
+      title="Welcome Back"
+      subtitle="Login to continue"
+      panelTitle="Every decision, on the record."
+      panelText="DecisionLog keeps the reasons behind your team's choices, so the next person does not have to guess."
+      footer={
+        signupOpen === false ? (
           'Need an account? Ask an admin.'
         ) : (
-          <>No account? <Link className="text-accent" to="/register">Register</Link></>
-        )}
-      </p>
-      <TestSignIn onError={(error) => setFormError(error && getErrorMessage(error))} />
-    </form>
+          <>
+            Don't have an account? <Link className={AUTH_LINK} to="/register">Sign Up</Link>
+          </>
+        )
+      }
+    >
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <AuthFormError>{formError}</AuthFormError>
+        <AuthField
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          placeholder="Enter Email"
+          maxLength={254}
+          value={form.email}
+          onChange={handleChange}
+          error={errors.email}
+        />
+        <PasswordField
+          label="Password"
+          name="password"
+          autoComplete="current-password"
+          placeholder="Enter Password"
+          maxLength={200}
+          value={form.password}
+          onChange={handleChange}
+          error={errors.password}
+        />
+
+        <div className="flex items-center justify-between text-sm">
+          <label className="flex cursor-pointer items-center gap-2 text-twin-ink3">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="h-4 w-4 cursor-pointer rounded border-twin-line text-twin-teal focus:ring-twin-ring"
+            />
+            Remember Me
+          </label>
+          <Link to="/forgot-password" className="inline-flex min-h-[44px] items-center font-medium text-twin-teal hover:underline">
+            Forgot Password?
+          </Link>
+        </div>
+
+        <AuthButton type="submit" disabled={busy}>
+          {busy ? 'Logging in…' : 'Login'}
+        </AuthButton>
+      </form>
+    </AuthLayout>
   );
 }

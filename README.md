@@ -5,6 +5,8 @@ DecisionLog is a web app where a team records its technical decisions. An exampl
 ## Features
 
 - Log in. There are two roles: member and admin. Sign-up is closed unless the server turns it on.
+- Forgot your password? Ask for a reset link by email. The link works once and expires in 60 minutes, and changing the password signs out every earlier login.
+- Forms are checked in the browser and again on the server. Text, options, pros and cons, and tags all have size limits.
 - Every decision gets a permanent number (`ADR-007`) from the server. The person who accepts or rejects it is recorded as the reviewer.
 - Record a decision with context, options (pros and cons), the final choice, rationale and tags.
 - Status flow: proposed to accepted or rejected, then accepted to superseded.
@@ -76,6 +78,8 @@ All decision routes need a login token.
 | GET | `/api/auth/config` | Whether sign-up is open |
 | POST | `/api/auth/register` | Create an account (403 unless sign-up is on) |
 | POST | `/api/auth/login` | Log in |
+| POST | `/api/auth/forgot-password` | Email a reset link. The answer is the same whether or not the email has an account. |
+| POST | `/api/auth/reset-password` | Set a new password with the emailed token. It works once and expires in 60 minutes. |
 | GET | `/api/auth/me` | Current user |
 | GET | `/api/decisions` | List, search, filter and page |
 | GET | `/api/decisions/stats` | Counts by status and the next ADR number |
@@ -116,6 +120,9 @@ Fill in `server/.env`:
 | `ALLOW_SIGNUP` | `true` lets anyone create an account. Anything else, or leaving it out, closes sign-up. |
 | `AUTH_RATE_LIMIT_MAX` | Wrong passwords (and sign-up attempts) allowed per address in 15 minutes. Default 10. |
 | `API_RATE_LIMIT_MAX` | Requests allowed per address in 15 minutes. Default 1000. |
+| `CLIENT_URL` | Where the app runs. The reset link in the email starts with it. Default `http://localhost:5173`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | The mail server that sends reset emails. Port 465 uses TLS from the start, and any other port starts with STARTTLS. Without `SMTP_HOST` nothing is sent. In development the email is printed in the terminal, so the link can be copied from there. In production the reset is refused. |
+| `MAIL_FROM` | The sender, for example `DecisionLog <you@gmail.com>`. |
 | `TRUST_PROXY` | How many proxies sit in front of the server. Set it when you deploy behind one, or everyone shares one address and is limited together. Default 0. |
 
 The limits send `429` with a `RateLimit` header. They are kept in memory, so a restart resets them.
@@ -127,8 +134,6 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 `client/.env` has one variable, `VITE_API_URL`. The default is `http://localhost:5001/api`.
-
-Optional: `client/.env.local` can hold `VITE_TEST_ADMIN_EMAIL`, `VITE_TEST_ADMIN_PASSWORD`, `VITE_TEST_MEMBER_EMAIL` and `VITE_TEST_MEMBER_PASSWORD`. With them, the login page shows "Sign in as admin" and "Sign in as member" buttons. They appear only in development builds, and the file is not committed.
 
 If your database already has decisions from before ADR numbers existed, number them once:
 
@@ -197,7 +202,7 @@ Each task has a plan note in `.code0/tasks/`.
 
 - **What I asked:** Sign-up and login. Hash the passwords, use a JWT for the session, send 409 for a duplicate email and 401 for wrong credentials.
 - **What Code0 did:** Wrote the User model and the register, login and get-me routes. Passwords are hashed with bcrypt (plan `6b27ccca9fdaa47ee6534cc8`).
-- **What I checked or changed:** `server/tests/auth.test.js` tests all of it. The login page got development-only sign-in buttons afterwards, so testing doesn't mean typing credentials every time.
+- **What I checked or changed:** `server/tests/auth.test.js` tests all of it.
 
 ### Task 2: Decisions, status rules, supersede and links
 
@@ -231,5 +236,6 @@ Each task has a plan note in `.code0/tasks/`.
 - The list has no sort or tag filter in the screen. The API still supports `sort` and `tag`.
 - The Timeline graph shows the newest 100 decisions.
 - New accounts come from turning `ALLOW_SIGNUP` on for a while. There is no screen for an admin to add people.
+- Reset emails need an SMTP server. Without one the link is only printed in the terminal during development.
 - Rate limits are in memory and per server, so they reset on restart and are not shared between several servers.
 - Phone layouts were checked in an emulator, not on real iOS or Android devices.

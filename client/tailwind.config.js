@@ -9,6 +9,13 @@ export default {
   theme: {
     extend: {
       colors: {
+        // The sign-in pages borrow the layout of the DigitalTWIN AI pages, but only DecisionLog's own
+        // colours: these tokens are aliases of the palette below (blue accent, grey surfaces)
+        twin: {
+          paper: '#FFFFFF', fill: '#F0EDEF', ink: '#323235', ink1: '#323235', ink2: '#5F5F61',
+          ink3: '#5F5F61', ink4: '#7B7A7D', line: '#B3B1B4', teal: '#1E40AF', tealdark: '#1E3A8A',
+          tealtint: '#E2E8F8', ring: '#1E40AF', danger: '#9E3F4E', dangerring: '#9E3F4E',
+        },
         'accent': '#1E40AF',
         'on-accent': '#FFFFFF',
         'accent-container': '#E2E8F8',
@@ -99,6 +106,8 @@ export default {
         'page-margin': '32px',
       },
       fontFamily: {
+        'twin-serif': ['Fraunces', '"Iowan Old Style"', '"Palatino Linotype"', 'Georgia', 'ui-serif', 'serif'],
+        'twin-sans': ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Arial', 'sans-serif'],
         'display': ['"Mona Sans"', 'sans-serif'],
         'headline': ['"Mona Sans"', 'sans-serif'],
         'title': ['"Mona Sans"', 'sans-serif'],
