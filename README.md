@@ -5,13 +5,14 @@ DecisionLog is a web app where a team records its technical decisions. An exampl
 ## Features
 
 - Register and log in. There are two roles: member and admin.
+- Every decision gets a permanent number (`ADR-007`) from the server. The person who accepts or rejects it is recorded as the reviewer.
 - Record a decision with context, options (pros and cons), the final choice, rationale and tags.
 - Status flow: proposed to accepted or rejected, then accepted to superseded.
 - Only an admin can accept a decision.
 - Only the author or an admin can edit or delete it.
 - Replace an old decision with a new one. Circular chains are blocked.
 - See related decisions. Linking them is done through the API.
-- Search by text. Filter by status and tag. Sort and page through results.
+- Search by title, context, tag, author or ADR number. Filter by status. Results come 10 to a page from the server.
 - A timeline grouped by month that shows which decision replaced which.
 
 ## Technologies
@@ -74,12 +75,14 @@ All decision routes need a login token.
 | POST | `/api/auth/register` | Create an account |
 | POST | `/api/auth/login` | Log in |
 | GET | `/api/auth/me` | Current user |
-| GET | `/api/decisions` | List, search and filter |
+| GET | `/api/decisions` | List, search, filter and page |
+| GET | `/api/decisions/stats` | Counts by status and the next ADR number |
 | POST | `/api/decisions` | Create |
 | GET, PUT, DELETE | `/api/decisions/:id` | Read, edit, delete |
 | PATCH | `/api/decisions/:id/status` | Change status |
 | POST | `/api/decisions/:id/supersede` | Replace with another decision |
 | POST | `/api/decisions/:id/relate` | Link two decisions |
+| DELETE | `/api/decisions/:id/relate/:otherId` | Remove the link between two decisions |
 | GET | `/api/health` | Check the server is up |
 
 ## Setup and installation
@@ -116,6 +119,15 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 `client/.env` has one variable, `VITE_API_URL`. The default is `http://localhost:5001/api`.
+
+Optional: `client/.env.local` can hold `VITE_TEST_ADMIN_EMAIL`, `VITE_TEST_ADMIN_PASSWORD`, `VITE_TEST_MEMBER_EMAIL` and `VITE_TEST_MEMBER_PASSWORD`. With them, the login page shows "Sign in as admin" and "Sign in as member" buttons. They appear only in development builds, and the file is not committed.
+
+If your database already has decisions from before ADR numbers existed, number them once:
+
+```bash
+cd server
+node scripts/backfill-adr.js
+```
 
 ## How to run it
 
@@ -165,33 +177,49 @@ _Add screenshots or a demo link here._
 
 ## My experience using AI
 
-_Paste your notes here._
+I used Code0 on this project. It worked from written plans: I described one step at a time and it built and committed it. Its plan notes are in `.code0/tasks/`, and each of its commits says which plan and task it came from. It built the server, the tests, the first client and the Timeline graph (see the next section).
+
+_Add your own notes here: what worked, what didn't, what you would do differently._
 
 ## Where I used Code0
 
-_Paste your notes here. Add 3 to 5 tasks._
+Each task has a plan note in `.code0/tasks/`.
 
-### Task 1: _title_
+### Task 1: Register, login and JWT
 
-- **What I asked:**
-- **What Code0 did:**
-- **What I checked or changed:**
+- **What I asked:** Sign-up and login. Hash the passwords, use a JWT for the session, send 409 for a duplicate email and 401 for wrong credentials.
+- **What Code0 did:** Wrote the User model and the register, login and get-me routes. Passwords are hashed with bcrypt (plan `6b27ccca9fdaa47ee6534cc8`).
+- **What I checked or changed:** `server/tests/auth.test.js` tests all of it. The login page got development-only sign-in buttons afterwards, so testing doesn't mean typing credentials every time.
 
-### Task 2: _title_
+### Task 2: Decisions, status rules, supersede and links
 
-- **What I asked:**
-- **What Code0 did:**
-- **What I checked or changed:**
+- **What I asked:** The main feature. Decisions with create, read, update and delete. Status rules where only an admin can accept. Supersede that refuses circular chains. Links that work both ways. A list with search, filters, sort and paging.
+- **What Code0 did:** Built the Decision model, the routes, a separate status rules file, and the supersede and link logic (plan `6b27d2aa1e966c2ba1d5fa87`).
+- **What I checked or changed:** `status.test.js` tries all 16 status moves and `supersede.test.js` checks the loop cases. Since then decisions got permanent ADR numbers and a reviewer, search moved to the server, and links can be removed.
 
-### Task 3: _title_
+### Task 3: Tests with a separate database
 
-- **What I asked:**
-- **What Code0 did:**
-- **What I checked or changed:**
+- **What I asked:** Tests that use their own database so they can't touch real data, wiped between tests. They should cover auth, validation, permissions, status moves, supersede, search and paging.
+- **What Code0 did:** Set up Jest and Supertest and wrote the test files. The setup refuses to run unless the database name ends in `_test` (plan `6b27d5e21b66acaa64cf6fcb`).
+- **What I checked or changed:** There were about 100 tests at first and there are 130 now, after the later features. All of them pass.
+
+### Task 4: The React client
+
+- **What I asked:** The client: login, a decision list, a detail page that hides the buttons you can't use, a create and edit form, and a Timeline. It should follow the Stitch design in my Downloads folder.
+- **What Code0 did:** Built it in three steps. First auth, routing and styles, then the list and detail pages, then the form and Timeline (plan `6b27ded01b66acaa64cf75f6`).
+- **What I checked or changed:** It was restyled afterwards to match the Stitch files, using the design's own Tailwind config. Every page now fits phones, and the list pages and searches through the server.
+
+### Task 5: Timeline graph
+
+- **What I asked:** A better Timeline page. An ECharts graph, newest first, with lines for supersede and related links, a different shape for each status, counts you can click to filter, and a plain list underneath for screen readers.
+- **What Code0 did:** Built the graph, the status filters and the list (plan `6b27e79d1b66acaa64cf7c67`).
+- **What I checked or changed:** On narrow screens the graph is hidden and the list takes over. The graph is capped at the newest 100 decisions, with a note when older ones are hidden.
 
 ## Known limitations
 
 - No real-time updates. Refresh the page to see other people's changes.
 - No notifications.
-- Text search is basic. It matches whole words in the title, context and tags.
-- The timeline is simple. It is a list grouped by month.
+- Search matches text inside the title, context, tags, author name and ADR number. It scans the collection, so it would need a text index for very large databases.
+- The list has no sort or tag filter in the screen. The API still supports `sort` and `tag`.
+- The Timeline graph shows the newest 100 decisions.
+- Phone layouts were checked in an emulator, not on real iOS or Android devices.
