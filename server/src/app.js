@@ -10,7 +10,8 @@ const app = express();
 
 // Middleware: runs on every request, in this order
 app.use(cors()); // lets the React app (a different port) call this API
-app.use(morgan('dev')); // logs method, URL, status and time
+// logs method, URL, status and time (not during tests, where it would bury the results)
+app.use(morgan('dev', { skip: () => process.env.NODE_ENV === 'test' }));
 app.use(express.json()); // turns a JSON request body into req.body
 
 // Used to check that the server is running
