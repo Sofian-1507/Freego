@@ -12,6 +12,7 @@ import {
 import { adr } from '../utils/adr';
 import { LIMITS } from '../utils/limits';
 import { canModify } from '../utils/permissions';
+import Select from '../components/Select';
 
 const emptyForm = () => ({
   title: '',
@@ -247,15 +248,16 @@ export default function DecisionForm() {
           }}
         />
 
-        <label className="flex flex-col gap-gutter-xs">
+        <div className="flex flex-col gap-gutter-xs">
           {label('check_box', 'Decision', '(optional, you can fill this in later)')}
-          <select disabled={locked} value={form.chosen} onChange={(e) => setField('chosen', e.target.value === 'legacy' ? 'legacy' : e.target.value === '' ? '' : Number(e.target.value))} aria-label="Which option did you pick?" className={INPUT}>
-            <option value="">Not decided yet</option>
-            {choices.map((c) => (
-              <option key={c.value} value={c.value}>{c.text}</option>
-            ))}
-          </select>
-        </label>
+          <Select
+            ariaLabel="Which option did you pick?"
+            disabled={locked}
+            value={form.chosen}
+            onChange={(value) => setField('chosen', value)}
+            options={[{ value: '', label: 'Not decided yet' }, ...choices.map((c) => ({ value: c.value, label: c.text }))]}
+          />
+        </div>
 
         <label className="flex flex-col gap-gutter-xs">
           {label('lightbulb', 'Rationale', '(optional)')}

@@ -5,6 +5,7 @@ import { listDecisions } from '../services/decisions';
 import { adr } from '../utils/adr';
 import { ERROR_TEXT, INPUT } from './ui';
 import { LIMITS } from '../utils/limits';
+import Select from './Select';
 
 const SMALL = 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change disabled:opacity-50';
 const QUIET = `${SMALL} bg-light-surface-container-highest text-light-on-surface hover:bg-light-surface-dim`;
@@ -42,12 +43,13 @@ export default function SupersedePanel({ decision, onConfirm, onCancel, onMark }
       {choices.length === 0 ? (
         <p className="font-body text-body-md text-light-on-surface-variant">No accepted decision is available as a replacement.</p>
       ) : (
-        <select aria-label="Replacement decision" value={selected} onChange={(e) => setSelected(e.target.value)} className={INPUT}>
-          <option value="">Choose the replacement…</option>
-          {choices.map((d) => (
-            <option key={d._id} value={d._id}>{adr(d.adrNumber)} · {d.title}</option>
-          ))}
-        </select>
+        <Select
+          ariaLabel="Replacement decision"
+          placeholder="Choose the replacement…"
+          value={selected}
+          onChange={setSelected}
+          options={choices.map((d) => ({ value: d._id, label: `${adr(d.adrNumber)} · ${d.title}` }))}
+        />
       )}
       <div className="flex flex-wrap gap-gutter-sm">
         <button type="button" disabled={!selected} onClick={() => onConfirm(selected)} className={`${SMALL} bg-accent text-on-accent hover:bg-light-inverse-surface`}>Confirm</button>
