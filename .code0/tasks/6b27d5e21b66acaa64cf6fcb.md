@@ -7,6 +7,11 @@ Repositories: sofian-1507/freego
 
 - [x] Add Jest and Supertest tests with a separate test database
 
+## Commits (20 Dec 2026)
+
+- `d97f1c2` 19:05 Add Jest and Supertest tests with a separate test database
+- `b661874` 19:06 Add Jest and Supertest tests with a separate test database
+
 ---
 
 Written by code0 when the plan was approved. The plan itself lives outside this

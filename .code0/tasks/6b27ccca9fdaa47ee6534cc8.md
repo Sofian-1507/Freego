@@ -7,6 +7,10 @@ Repositories: sofian-1507/freego
 
 - [x] Add register, login and get-me with hashed passwords and JWT
 
+## Commits (20 Dec 2026)
+
+- `39b0ebb` 18:27 Add register, login and get-me with hashed passwords and JWT
+
 ---
 
 Written by code0 when the plan was approved. The plan itself lives outside this
